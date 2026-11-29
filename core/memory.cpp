@@ -1182,9 +1182,7 @@ inline void _load(GPUPixelBuffer* gpb,Rect* pbc,TextureData* data)
 	gpb->mutex_memory_segments.unlock();
 
 	// write buffer
-	gpb->mutex_texture_requests.lock();
 	gpb->load_requests.push(*data);
-	gpb->mutex_texture_requests.unlock();
 }
 // TODO prohibit creating pixel buffers that violate the device limit, to reduce silent memory stalling
 // TODO allow to merge freed memory segments with atlas segment vector
@@ -1261,27 +1259,27 @@ void GPUPixelBuffer::load_font(GPUPixelBuffer* gpb,Font* font,const char* path,u
  */
 void GPUPixelBuffer::gpu_upload(u8 channel)
 {
-	if (!load_requests.size()) return;
-	mutex_texture_requests.lock();
+	if (!load_requests.tqueue.size()) return;
+	load_requests.mut.lock();
 	atlas.transition_texture_transfer();
 
 	// iterate waiting requests & copy data
 #ifdef VKBUILD
-	while (load_requests.size())
+	while (load_requests.tqueue.size())
 #else
 	atlas.bind(channel);
-	while (load_requests.size()&&calculate_delta_time_ms(g_Frame.fstart)<FRAME_TIME_BUDGET_MS)
+	while (load_requests.tqueue.size()&&calculate_delta_time_ms(g_Frame.fstart)<FRAME_TIME_BUDGET_MS)
 #endif
 	{
-		TextureData& p_Data = load_requests.front();
+		TextureData& p_Data = load_requests.tqueue.front();
 		atlas.register_subtexture(p_Data);
-		load_requests.pop();
+		load_requests.tqueue.pop();
 	}
-	COMM_LOG_COND(load_requests.size(),"stalling upload in pixel buffer");  // ogl only upload stall logging
+	COMM_LOG_COND(load_requests.tqueue.size(),"stalling upload in pixel buffer");  // ogl upload stall logging
 
 	// execute upload
+	load_requests.mut.unlock();
 	atlas.gpu_upload();
-	mutex_texture_requests.unlock();
 }
 // FIXME performance will suffer when generating mipmap every time (the loop condition breaks) with atlasses
 //		that is, if mipmaps were not suppressed and somehow otherwise aa'd like font should also be handled

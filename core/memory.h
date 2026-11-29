@@ -254,11 +254,9 @@ struct Font
 
 struct GPUPixelBuffer
 {
-	// setup
+	// utility
 	void allocate(u32 wdt,u32 hgt,TextureFormat format,
 				  TextureFeatures feat=TEXTURE_FEATURE_STANDARD,u32 padding=0);
-
-	// utilty
 	static void load_texture(GPUPixelBuffer* gpb,Rect* pbc,const char* path);
 	static void load_font(GPUPixelBuffer* gpb,Font* font,const char* path,u16 size);
 	void gpu_upload(u8 channel=0);
@@ -266,16 +264,15 @@ struct GPUPixelBuffer
 	// TODO when allocating, rotation boolean can be stored in alpha by signing the float
 	// TODO allow to merge deleted rects when using a dynamic texture atlas
 
+	// data
 	// texture
 	Texture atlas;
-	// TODO turn private?
 
 	// subtexture segmentation
-	vector<Rect> memory_segments;  // FIXME rects are rational, this shouldn't be more than natural
+	ThreadedQueue<TextureData> load_requests;
 	InPlaceArray<Rect> textures = InPlaceArray<Rect>(BUFFER_MAXIMUM_TEXTURE_COUNT);
-	queue<TextureData> load_requests;
+	vector<Rect> memory_segments;  // FIXME rects are rational, this shouldn't be more than natural
 	std::mutex mutex_memory_segments;
-	std::mutex mutex_texture_requests;
 	ThreadSignal signal;
 
 	// precalculation

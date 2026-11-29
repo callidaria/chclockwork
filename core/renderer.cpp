@@ -853,9 +853,7 @@ GeometryTuple* GeometryBatch::add_geometry(void* verts,size_t vsize,size_t ssize
 	GeometryTuple* p_Tuple = &objects[count++];
 	p_Tuple->offset = offset_cursor;
 	p_Tuple->vertex_count = vsize;
-	p_Tuple->transform.model = &p_Tuple->object_uniform_data.model;
 	p_Tuple->ubo.create(shader);
-	p_Tuple->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&p_Tuple->object_uniform_data);
 	shader->generate_pcm(p_Tuple->pcm);
 
 	// cursor

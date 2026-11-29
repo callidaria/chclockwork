@@ -68,7 +68,6 @@ enum UBOChannelPurpose
 };
 
 // definition of descriptor set location channel constants for different purposes
-constexpr u16 RENDERER_GEOMETRY_INFO_LOCATION = 70;
 constexpr u16 RENDERER_JOINT_ANIMATION_LOCATION = 128;
 constexpr u16 RENDERER_TEXTURE_DESCRIPTOR_CHANNELS = 8;
 // TODO check dynamic endpoint setup against possible duplicate constant usage violations
@@ -386,10 +385,15 @@ struct TextureAttachment
 struct UniformBufferObject
 {
 	// utility
+	// setup
 	void create(lptr<ShaderPipeline> shader);
 	void bind();
+
+	// update
 	void update();
 	void auto_update();
+
+	// attachments
 	void attach_memory(u16 location,void* data);
 	void attach_texture(u16 location,Texture* texture);
 	void attach_material(Material* material);
@@ -406,8 +410,6 @@ struct UniformBufferObject
 // non memory critical draw information per registered object
 struct GeometryTuple
 {
-	Transform3D transform;
-	ObjectInfo object_uniform_data;
 	UniformBufferObject ubo;
 	void* pcm;
 	size_t offset;
