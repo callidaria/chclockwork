@@ -73,20 +73,12 @@ private:
 	TargetMomentumSnap m_PlayerMomentum = TargetMomentumSnap(.15f);
 	TargetMomentumSnap m_PlayerAttitude = TargetMomentumSnap(.25f);
 
-	// object info
-	ObjectTransform m_FloorInfo;
-	ObjectTransform m_Box15Info;
-	ObjectTransform m_Box16Info;
-	ObjectTransform m_SphereInfo;
-	ObjectTransform m_DudeInfo;
-
 	// transforms
-	Transform3D m_FloorTransform;
-	Transform3D m_Box15Transform;
-	Transform3D m_Box16Transform;
-	Transform3D m_SphereTransform;
-	Transform3D m_DudeTransform;
-	// FIXME bloat
+	ObjectTransform m_FloorTransform;
+	ObjectTransform m_Box15Transform;
+	ObjectTransform m_Box16Transform;
+	ObjectTransform m_SphereTransform;
+	ObjectTransform m_DudeTransform;
 
 	// positional correction
 	mat4* m_SpineJointTransform;

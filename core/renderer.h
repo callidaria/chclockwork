@@ -415,9 +415,8 @@ struct GeometryTuple
 	size_t offset;
 	size_t vertex_count;
 };
-// TODO remove the gpu_interface file? or at least the non-global stuff
 
-// for geometry with different model transforms per objects, that should nevertheless be loaded & unloaded
+// for geometry with different data components per objects, that should nevertheless be loaded & unloaded
 // at the same time. also because that load happens for an entire geometry buffer the vertex memory for all
 // registered geometry is guaranteed to be relatively local.
 // that does not diminish the fact, that !every! registered object will result in it's !!own draw call!!.

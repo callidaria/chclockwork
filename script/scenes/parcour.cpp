@@ -51,29 +51,21 @@ void ParcourParcs::init()
 															CUBEMAP_CUBE_FLOAT_STRIDE*sizeof(f32));
 	__CubemapBatch->load();
 
-	// generate transforms
-	m_FloorInfo.generate_transform(m_FloorTransform);
-	m_Box15Info.generate_transform(m_Box15Transform);
-	m_Box16Info.generate_transform(m_Box16Transform);
-	m_SphereInfo.generate_transform(m_SphereTransform);
-	m_DudeInfo.generate_transform(m_DudeTransform);
-	// FIXME maybe transform (& other structure/object) LUTs can help cross relate registered components
-
 	// attach memory
-	__Floor->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_FloorInfo);
-	__Box15->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_Box15Info);
-	__Box16->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_Box16Info);
-	__Sphere->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_SphereInfo);
-	m_Dude->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_DudeInfo);
+	__Floor->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_FloorTransform);
+	__Box15->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_Box15Transform);
+	__Box16->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_Box16Transform);
+	__Sphere->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_SphereTransform);
+	m_Dude->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_DudeTransform);
 
 	// transform objects
-	m_FloorTransform.scale(vec3(10,10,.1f));
-	m_FloorTransform.translate(vec3(0,0,-1));
-	m_FloorInfo.texel = 10.f;
-	m_Box15Transform.transform(vec3(4,4,.75f),vec3(.75f),vec3(.0f));
-	m_Box16Transform.transform(vec3(-4,4,1),vec3(.5f),vec3(.0f));
-	m_Box16Info.texel = 4.f;
-	m_SphereTransform.transform(vec3(0,-4,.5f),vec3(.5f),vec3(.0f));
+	m_FloorTransform.transform.scale(vec3(10,10,.1f));
+	m_FloorTransform.transform.translate(vec3(0,0,-1));
+	m_FloorTransform.texel = 10.f;
+	m_Box15Transform.transform.transform(vec3(4,4,.75f),vec3(.75f),vec3(.0f));
+	m_Box16Transform.transform.transform(vec3(-4,4,1),vec3(.5f),vec3(.0f));
+	m_Box16Transform.texel = 4.f;
+	m_SphereTransform.transform.transform(vec3(0,-4,.5f),vec3(.5f),vec3(.0f));
 
 	// materials
 	Material* __FabricMaterial = g_Renderer.register_material(
@@ -214,12 +206,12 @@ void ParcourParcs::update()
 	m_PlayerMomentum.update(m_PlayerPosition,g_Frame.delta_time);
 
 	// player transformation
-	m_DudeTransform.reset();
-	m_DudeTransform.rotate_x(90.f);
-	m_DudeTransform.translate(-__CenteredPosition);
-	m_DudeInfo.model = glm::translate(mat4(1.f),m_PlayerPosition)
+	m_DudeTransform.transform.reset();
+	m_DudeTransform.transform.rotate_x(90.f);
+	m_DudeTransform.transform.translate(-__CenteredPosition);
+	m_DudeTransform.transform.model = glm::translate(mat4(1.f),m_PlayerPosition)
 		* glm::rotate(mat4(1.f),m_PlayerRotation,vec3(0,0,1))
-		* m_DudeInfo.model;
+		* m_DudeTransform.transform.model;
 
 	// camera
 	g_Camera.target = m_PlayerPosition;
