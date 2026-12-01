@@ -468,14 +468,7 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat
 #endif
 
 	// setup memory barrier to create image view
-	VkImageMemoryBarrier __Barrier = _generate_memory_barrier_tex(m_Texture,layercount,mipcount);
-	__Barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	__Barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	__Barrier.srcAccessMask = 0;
-	__Barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-	vkCmdPipelineBarrier(g_GPU.acquire_graphical_command_buffer()->buffer,
-						 VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
-						 0,0,nullptr,0,nullptr,1,&__Barrier);
+	transition_texture_transfer();
 
 	// image view
 	VkImageViewCreateInfo __ImageViewInfo = {  };
@@ -590,7 +583,7 @@ void Texture::load_texture(Texture* texture,const char* path,TextureFormat forma
 void Texture::gpu_upload()
 {
 	// upload image data
-	vkCmdCopyBufferToImage(g_GPU.acquire_graphical_command_buffer()->buffer,
+	vkCmdCopyBufferToImage(g_GPU.acquire_transfer_command_buffer()->buffer,
 						   m_StagingBuffer,m_Texture,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 						   m_TextureCopies.size(),&m_TextureCopies[0]);
 	_generate_mipmap();
@@ -605,14 +598,14 @@ void Texture::gpu_upload()
  *	\param data: texture image data
  *	\note OGL: has to be uploaded in main thread
  *	\note OGL: target texture has to be bound before uploading
+ *	\note automatically closes further submissions & frees staging buffer
  */
 void Texture::gpu_upload(TextureData& data)
 {
 #ifdef VKBUILD
 	_setup_buffer_copy(m_UploadCursor,data);
 	gpu_upload();
-	vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
-	m_ActiveAtlas = false;
+	close_upload_submissions();
 #else
 	glTexImage2D(GL_TEXTURE_2D,0,_texture_format_internal[m_Format],data.width,data.height,0,
 				 _texture_formats[m_Format].format,GL_UNSIGNED_BYTE,data.data);
@@ -625,6 +618,7 @@ void Texture::gpu_upload(TextureData& data)
  *	\param data: texture data array
  *	\param size: length of the texture data array, size should be less or equal to the array size in allocation
  *	\note needs to have as much array layers specified during allocation as passed as size in this call
+ *	\note automatically closes further submissions & frees staging buffer
  */
 void Texture::gpu_upload(TextureData* data,u8 size)
 {
@@ -635,8 +629,7 @@ void Texture::gpu_upload(TextureData* data,u8 size)
 		data[i].vanish();
 	}
 	gpu_upload();
-	vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
-	m_ActiveAtlas = false;
+	//close_upload_submissions();
 #else
 	// TODO
 #endif
@@ -645,15 +638,22 @@ void Texture::gpu_upload(TextureData* data,u8 size)
 #ifdef VKBUILD
 
 /**
+ *	disallow further uploads to this texture memory & free staging buffer
+ */
+void Texture::close_upload_submissions()
+{
+	vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
+	g_GPU.free(m_StagingMemory);
+	g_GPU.free(m_StagingBuffer);
+	m_UploadsActive = false;
+}
+
+/**
  *	destruct texture
  */
 void Texture::vanish()
 {
-	if (m_ActiveAtlas) vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
-
-	// staging
-	g_GPU.free(m_StagingMemory);
-	g_GPU.free(m_StagingBuffer);
+	if (m_UploadsActive) close_upload_submissions();
 
 	// buffer
 	g_GPU.free(image_view);
@@ -674,7 +674,7 @@ void Texture::transition_texture_transfer()
 	__Barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	__Barrier.srcAccessMask = 0;
 	__Barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-	vkCmdPipelineBarrier(g_GPU.acquire_graphical_command_buffer()->buffer,
+	vkCmdPipelineBarrier(g_GPU.acquire_transfer_command_buffer()->buffer,
 						 VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
 						 0,0,nullptr,0,nullptr,1,&__Barrier);
 }
@@ -685,25 +685,14 @@ void Texture::transition_texture_transfer()
  */
 void Texture::transition_depth_texture(VkImage buffer)
 {
-	VkImageMemoryBarrier __MemoryBarrier = {  };
-	__MemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-	__MemoryBarrier.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-	__MemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-	__MemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-	__MemoryBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	__MemoryBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	__MemoryBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	__MemoryBarrier.image = buffer;
-	__MemoryBarrier.subresourceRange = {
-		.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT,
-		.baseMipLevel = 0,
-		.levelCount = 1,
-		.baseArrayLayer = 0,
-		.layerCount = 1,
-	};
-	vkCmdPipelineBarrier(g_GPU.acquire_graphical_command_buffer()->buffer,
+	VkImageMemoryBarrier __Barrier = _generate_memory_barrier_tex(buffer,1,1);
+	__Barrier.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	__Barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+	__Barrier.oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	__Barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	vkCmdPipelineBarrier(g_GPU.acquire_transfer_command_buffer()->buffer,
 						 VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-						 0,0,nullptr,0,nullptr,1,&__MemoryBarrier);
+						 0,0,nullptr,0,nullptr,1,&__Barrier);
 }
 
 #else
@@ -840,6 +829,7 @@ void Texture::set_texture_parameter_border_colour(vec4 colour)
  */
 void Texture::_setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index)
 {
+	COMM_ERR_COND(!m_UploadsActive,"trying to submit upload to texture buffer, but staging buffer is freed");
 	if (!data.width||!data.height)
 	{
 		COMM_ERR("texture data without width or height has been submitted");

@@ -430,7 +430,8 @@ void Transform3D::reset()
 }
 
 /**
- *	
+ *	extract position component from model matrix
+ *	\returns position vector
  */
 inline vec3 Transform3D::position()
 {

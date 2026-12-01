@@ -174,6 +174,7 @@ public:
 	void gpu_upload(TextureData* data,u8 size);
 
 #ifdef VKBUILD
+	void close_upload_submissions();
 	void vanish();
 	void transition_texture_transfer();
 	static void transition_depth_texture(VkImage buffer);
@@ -220,7 +221,7 @@ private:
 	vector<VkBufferImageCopy> m_TextureCopies;
 	size_t m_UploadCursor = 0;
 	void* m_Data;
-	bool m_ActiveAtlas = true;
+	bool m_UploadsActive = true;
 #else
 	u32 m_Memory;
 #endif
