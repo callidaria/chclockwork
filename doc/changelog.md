@@ -6,6 +6,7 @@
 - skyboxing
 - hdr float texture support
 - improved control over mipmap generation
+- texture buffer staging memory allocation & free optimization
 - FIXED: pipelines conform to their render stage, this results in a single pass for n registered pipelines
 
 

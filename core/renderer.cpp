@@ -1848,6 +1848,16 @@ void Renderer::_gpu_upload()
 	m_GPUSpriteTextures.gpu_upload();
 	m_GPUFontTextures.gpu_upload();
 
+	// process staging buffer free requests
+	m_TextureStagingFreeQueue[g_GPU.active_buffer].mut.lock();
+	while (m_TextureStagingFreeQueue[g_GPU.active_buffer].tqueue.size())
+	{
+		Texture* p_Texture = m_TextureStagingFreeQueue[g_GPU.active_buffer].tqueue.front();
+		p_Texture->close_upload_submissions();
+		m_TextureStagingFreeQueue[g_GPU.active_buffer].tqueue.pop();
+	}
+	m_TextureStagingFreeQueue[g_GPU.active_buffer].mut.unlock();
+
 	// mesh textures
 	bool __MeshTextureUpdated = false;
 	m_MeshTextureUploadQueue.mut.lock();
@@ -1858,16 +1868,20 @@ void Renderer::_gpu_upload()
 		p_Tuple.texture->transition_texture_transfer();
 		p_Tuple.texture->gpu_upload(p_Tuple.data);
 		m_MeshTextureUploadQueue.tqueue.pop();
+		m_TextureStagingFreeQueue[g_GPU.active_buffer].push(p_Tuple.texture);
 		__MeshTextureUpdated = true;
 	}
 	m_MeshTextureUploadQueue.mut.unlock();
 
+	// cubemap uploads
 	m_CubemapUploadQueue.mut.lock();
 	while (m_CubemapUploadQueue.tqueue.size())
 	{
 		Cubemap* p_Cubemap = m_CubemapUploadQueue.tqueue.front();
 		p_Cubemap->gpu_upload();
 		m_CubemapUploadQueue.tqueue.pop();
+		m_TextureStagingFreeQueue[g_GPU.active_buffer].push(&p_Cubemap->cubemap);
+		__MeshTextureUpdated = true;
 	}
 	m_CubemapUploadQueue.mut.unlock();
 
