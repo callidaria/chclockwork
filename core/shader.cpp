@@ -321,9 +321,9 @@ UniformBuffer::UniformBuffer()
 
 	// default texture placeholder
 	COMM_LOG("creating default texture placeholder");
-	TextureData __DefaultColour;
-	__DefaultColour.load(TEXTURE_DEFAULT_COLOUR);
-	default_texture.allocate(__DefaultColour.width,__DefaultColour.height,TEXTURE_FORMAT_SRGB);
+	vector<TextureData> __DefaultColour;
+	__DefaultColour.back().load(TEXTURE_DEFAULT_COLOUR);
+	default_texture.allocate(__DefaultColour[0].width,__DefaultColour[0].height,TEXTURE_FORMAT_SRGB);
 	default_texture.transition_texture_transfer();
 	default_texture.gpu_upload(__DefaultColour);
 

@@ -151,7 +151,7 @@ class Texture;
 
 struct TextureDataTuple
 {
-	TextureData data;
+	vector<TextureData> data;  // TODO make this a pointer instead
 	Texture* texture;
 	TextureFormat format;
 	TextureFeatures features;
@@ -170,8 +170,7 @@ public:
 	static void load_texture(Texture* texture,const char* path,TextureFormat format,TextureFeatures feat,
 							 ThreadedQueue<TextureDataTuple>* q);
 	void gpu_upload();
-	void gpu_upload(TextureData& data);
-	void gpu_upload(TextureData* data,u8 size);
+	void gpu_upload(vector<TextureData> data);
 
 #ifdef VKBUILD
 	void close_upload_submissions();
@@ -312,6 +311,6 @@ struct Cubemap
 
 	// data
 	Texture cubemap;
-	TextureData data[CUBEMAP_COMPONENT_CHANNEL_COUNT];
+	vector<TextureData> data;
 	TextureFormat format;
 };

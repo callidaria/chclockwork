@@ -1864,7 +1864,7 @@ void Renderer::_gpu_upload()
 	while (m_MeshTextureUploadQueue.tqueue.size())
 	{
 		TextureDataTuple& p_Tuple = m_MeshTextureUploadQueue.tqueue.front();
-		p_Tuple.texture->allocate(p_Tuple.data.width,p_Tuple.data.height,p_Tuple.format,p_Tuple.features);
+		p_Tuple.texture->allocate(p_Tuple.data[0].width,p_Tuple.data[0].height,p_Tuple.format,p_Tuple.features);
 		p_Tuple.texture->transition_texture_transfer();
 		p_Tuple.texture->gpu_upload(p_Tuple.data);
 		m_MeshTextureUploadQueue.tqueue.pop();

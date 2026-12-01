@@ -542,7 +542,6 @@ void Texture::register_subtexture(TextureData& data)
 	glTexSubImage2D(GL_TEXTURE_2D,0,x,y,data.width,data.height,
 					_texture_formats[m_Format].format,GL_UNSIGNED_BYTE,data.data);
 #endif
-	data.vanish();
 }
 
 /**
@@ -556,7 +555,7 @@ void Texture::load_colour(Texture* texture,vec3 colour,TextureFormat format,Thre
 {
 	TextureData __Data;
 	__Data.load(colour);
-	q->push(TextureDataTuple{ __Data,texture,format });
+	q->push(TextureDataTuple{ { __Data },texture,format });
 }
 
 /**
@@ -573,7 +572,7 @@ void Texture::load_texture(Texture* texture,const char* path,TextureFormat forma
 	TextureData __Data;
 	if (format==TEXTURE_FORMAT_RGBu11) __Data.load_hdr(path);
 	else __Data.load(path);
-	q->push(TextureDataTuple{ __Data,texture,format,feat });
+	q->push(TextureDataTuple{ { __Data },texture,format,feat });
 }
 
 /**
@@ -594,40 +593,22 @@ void Texture::gpu_upload()
 }
 
 /**
- *	upload texture image data directly to gpu, this should be called for singular textures
- *	\param data: texture image data
+ *	upload image data array as one texture with multiple array layers. this is compatible with samplerCubes
+ *	standard texture also uses this upload function
+ *	\param data: texture data vector array
+ *	\param size: length of the texture data array, size should be less or equal to the array size in allocation
+ *	\note needs to have as much array layers specified during allocation as passed as size in this call
  *	\note OGL: has to be uploaded in main thread
  *	\note OGL: target texture has to be bound before uploading
  */
-void Texture::gpu_upload(TextureData& data)
+void Texture::gpu_upload(vector<TextureData> data)
 {
 #ifdef VKBUILD
-	_setup_buffer_copy(m_UploadCursor,data);
+	for (size_t i=0;i<data.size();i++) _setup_buffer_copy(m_UploadCursor,data[i],i);
 	gpu_upload();
 #else
-	glTexImage2D(GL_TEXTURE_2D,0,_texture_format_internal[m_Format],data.width,data.height,0,
-				 _texture_formats[m_Format].format,GL_UNSIGNED_BYTE,data.data);
-#endif
-	data.vanish();
-}
-
-/**
- *	upload image data array as one texture with multiple array layers. this is compatible with samplerCubes
- *	\param data: texture data array
- *	\param size: length of the texture data array, size should be less or equal to the array size in allocation
- *	\note needs to have as much array layers specified during allocation as passed as size in this call
- */
-void Texture::gpu_upload(TextureData* data,u8 size)
-{
-#ifdef VKBUILD
-	for (size_t i=0;i<size;i++)
-	{
-		_setup_buffer_copy(m_UploadCursor,data[i],i);
-		data[i].vanish();
-	}
-	gpu_upload();
-#else
-	// TODO
+	//glTexImage2D(GL_TEXTURE_2D,0,_texture_format_internal[m_Format],data.width,data.height,0,
+	//			 _texture_formats[m_Format].format,GL_UNSIGNED_BYTE,data.data);
 #endif
 }
 
@@ -859,6 +840,8 @@ void Texture::_setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index)
 	__BufferCopy.imageExtent = { (u32)data.width,(u32)data.height,1 };
 	m_TextureCopies.push_back(__BufferCopy);
 
+	// free data & increase offset cursor
+	data.vanish();
 	ofs += __ImageSize;
 }
 
@@ -1312,6 +1295,7 @@ void Cubemap::load_YUpLH(const char* path,TextureFormat fmt)
 {
 	format = fmt;
 	std::filesystem::path __CmDir(path);
+	data.resize(CUBEMAP_COMPONENT_CHANNEL_COUNT);
 	data[CUBEMAP_COMPONENT_CHANNEL_POSX].load((__CmDir/"posx.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGX].load((__CmDir/"negx.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGY].load((__CmDir/"posy.jpg").c_str());
@@ -1327,7 +1311,7 @@ void Cubemap::gpu_upload()
 {
 	cubemap.allocate(data[0].width,data[0].height,format,TEXTURE_FEATURE_CUBEMAP_BIT);
 	cubemap.transition_texture_transfer();
-	cubemap.gpu_upload(data,CUBEMAP_COMPONENT_CHANNEL_COUNT);
+	cubemap.gpu_upload(data);
 }
 
 /**
