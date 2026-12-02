@@ -141,7 +141,7 @@ size_t MemoryChunkResource::acquire_memory_segment_aligned(size_t size)
  *	free memory segment
  *	\param seg: segment guaranteed to be free
  */
-void MemoryChunkResource::free_memory_segment(MemoryRange& seg)
+void MemoryChunkResource::free_memory_segment(MemoryRange seg)
 {
 	for (size_t i=0;i<m_MemorySegments.size();i++)
 	{

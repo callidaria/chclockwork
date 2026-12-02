@@ -321,8 +321,8 @@ UniformBuffer::UniformBuffer()
 
 	// default texture placeholder
 	COMM_LOG("creating default texture placeholder");
-	vector<TextureData> __DefaultColour = vector<TextureData>(1);
-	__DefaultColour.back().load(TEXTURE_DEFAULT_COLOUR);
+	TextureData* __DefaultColour = Texture::acquire_texture_data_memory();
+	__DefaultColour->load(TEXTURE_DEFAULT_COLOUR);
 	TextureDataTuple{ __DefaultColour,&default_texture,TEXTURE_FORMAT_SRGB, }.gpu_upload();
 
 	// default cubemap placeholder

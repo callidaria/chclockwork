@@ -1,0 +1,4 @@
+* TODO
+
+- join static texture load functions by union
+- fix redundant deep copy of texture data vectors

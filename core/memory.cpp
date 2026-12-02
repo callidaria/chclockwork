@@ -405,7 +405,7 @@ void TextureDataTuple::gpu_upload()
 {
 	texture->allocate(data[0].width,data[0].height,format,features);
 	texture->transition_texture_transfer();
-	texture->gpu_upload(data);
+	texture->gpu_upload(data,data_count);
 	// FIXME broken in case not all data in vector is the same size
 }
 
@@ -566,15 +566,16 @@ void Texture::register_subtexture(TextureData& data)
 void Texture::load_colour(Texture* texture,vec3 colour,TextureFormat format,TextureFeatures feat,
 						  ThreadedQueue<TextureDataTuple>* q)
 {
-	TextureData __Data;
-	__Data.load(colour);
+	TextureData* p_Data = Texture::acquire_texture_data_memory();
+	p_Data->load(colour);
 	q->push(TextureDataTuple{
-			.data = vector<TextureData>{ __Data },
+			.data = p_Data,
 			.texture = texture,
 			.format = format,
 			.features = feat
 		});
 }
+// FIXME microallocations are not advisable in any case
 
 /**
  *	load texture into ram in background & register for vram upload when ready
@@ -587,11 +588,11 @@ void Texture::load_colour(Texture* texture,vec3 colour,TextureFormat format,Text
 void Texture::load_texture(Texture* texture,const char* path,TextureFormat format,TextureFeatures feat,
 							 ThreadedQueue<TextureDataTuple>* q)
 {
-	TextureData __Data;
-	if (format==TEXTURE_FORMAT_RGBu11) __Data.load_hdr(path);
-	else __Data.load(path);
+	TextureData* p_Data = Texture::acquire_texture_data_memory();
+	if (format==TEXTURE_FORMAT_RGBu11) p_Data->load_hdr(path);
+	else p_Data->load(path);
 	q->push(TextureDataTuple{
-			.data = vector<TextureData>{ __Data },
+			.data = p_Data,
 			.texture = texture,
 			.format = format,
 			.features = feat
@@ -620,16 +621,18 @@ void Texture::gpu_upload()
  *	upload image data array as one texture with multiple array layers. this is compatible with samplerCubes
  *	standard texture also uses this upload function
  *	\param data: texture data vector array
- *	\param size: length of the texture data array, size should be less or equal to the array size in allocation
+ *	\param size: (default 1) length of the texture data array, size should be equal to the arr size in allocation
  *	\note needs to have as much array layers specified during allocation as passed as size in this call
  *	\note OGL: has to be uploaded in main thread
  *	\note OGL: target texture has to be bound before uploading
  */
-void Texture::gpu_upload(vector<TextureData>& data)
+void Texture::gpu_upload(TextureData* data,size_t size)
 {
 #ifdef VKBUILD
-	for (size_t i=0;i<data.size();i++) _setup_buffer_copy(m_UploadCursor,data[i],i);
+	for (size_t i=0;i<size;i++) _setup_buffer_copy(m_UploadCursor,data[i],i);
 	gpu_upload();
+	data
+	free(data);
 #else
 	//glTexImage2D(GL_TEXTURE_2D,0,_texture_format_internal[m_Format],data.width,data.height,0,
 	//			 _texture_formats[m_Format].format,GL_UNSIGNED_BYTE,data.data);
@@ -1300,9 +1303,9 @@ void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,Thread
 			.data = cubemap->data,
 			.texture = &cubemap->cubemap,
 			.format = format,
-			.features = TEXTURE_FEATURE_CUBEMAP_BIT
+			.features = TEXTURE_FEATURE_CUBEMAP_BIT,
+			.data_count = CUBEMAP_COMPONENT_CHANNEL_COUNT
 		});
-	// FIXME !!this copies vector data directly, use a pointer instead!! shallow copy is preferred in this case!
 }
 
 /**

@@ -374,7 +374,7 @@ public:
 	InPlaceArray() {  }
 	InPlaceArray(u16 size)
 #ifdef DEBUG
-			: m_Size(size)
+		: m_Size(size),m_StrideInv(1.f/sizeof(T))
 #endif
 	{
 		mem = (T*)malloc(size*sizeof(T));
@@ -401,12 +401,23 @@ public:
 	}
 
 	/**
+	 *	remove by element pointer
+	 *	\param e: element pointer
+	 *	\param val: neutralizing value for removed data
+	 */
+	inline void free_element(T e,T val)
+	{
+		free_element((e-mem)*m_StrideInv,val);
+	}
+
+	/**
 	 *	mark free & neutralize memory at given memory position
 	 *	\param i: index of released element
 	 *	\param val: neutralizing value for removed data
 	 */
 	inline void free_element(size_t i,T val)
 	{
+		COMM_ERR_COND(i>=m_Size,"trying to remove an element from in place array, outside it's allocated range");
 		mem[i] = val;
 		if (i==active_range-1) active_range--;
 		else m_Overwrites.push(i);
@@ -419,9 +430,8 @@ public:
 private:
 	queue<size_t> m_Overwrites;
 	bool m_Alloc = false;
-#ifdef DEBUG
+	f32 m_StrideInv;
 	s32 m_Size = -1;
-#endif
 };
 
 
@@ -441,11 +451,51 @@ public:
 	MemoryChunkResource(size_t size);
 	size_t acquire_memory_segment(size_t size);
 	size_t acquire_memory_segment_aligned(size_t size);
-	void free_memory_segment(MemoryRange& seg);
+	void free_memory_segment(MemoryRange seg);
 
 private:
 	vector<MemoryRange> m_MemorySegments;
 	const size_t m_FullSize;
+};
+
+template<typename T> class MemoryPool
+{
+public:
+
+	/**
+	 *	TODO
+	 */
+	inline MemoryPool(size_t size)
+	{
+		m_MEM = (T*)malloc(size*sizeof(T));
+		m_MCR = MemoryChunkResource(size);
+	}
+
+	/**
+	 *	TODO
+	 */
+	inline T* acquire_memory(size_t count=1)
+	{
+		size_t __Offset = m_MCR.acquire_memory_segment(count*sizeof(T));
+		T* __Out = m_MEM+__Offset;
+		m_LUT[__Out] = count;
+		for (size_t i=0;i<count;i++) __Out[i] = T{  };
+		return m_MEM;
+	}
+
+	/**
+	 *	TODO
+	 */
+	void free_memory(T* mem)
+	{
+		m_MCR.free_memory_segment(MemoryRange{ (size_t)(mem-m_MEM),m_LUT[mem] });
+		m_LUT.erase(mem);
+	}
+
+private:
+	MemoryChunkResource m_MCR;
+	T* m_MEM;
+	map<T*,size_t> m_LUT;
 };
 
 
