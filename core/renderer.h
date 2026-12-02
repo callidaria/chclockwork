@@ -581,8 +581,7 @@ private:
 	InPlaceArray<Texture> m_MeshTextures = InPlaceArray<Texture>(RENDERER_MAXIMUM_TEXTURE_COUNT);
 	InPlaceArray<Material> m_Materials = InPlaceArray<Material>(RENDERER_MAXIMUM_MATERIAL_COUNT);
 	InPlaceArray<Cubemap> m_Cubemaps = InPlaceArray<Cubemap>(RENDERER_MAXIMUM_CUBEMAP_COUNT);
-	ThreadedQueue<TextureDataTuple> m_MeshTextureUploadQueue;
-	ThreadedQueue<Cubemap*> m_CubemapUploadQueue;
+	ThreadedQueue<TextureDataTuple> m_TextureUploadQueue;
 	ThreadedQueue<Texture*> m_TextureStagingFreeQueue[GPU_BUFFER_COUNT];
 	list<TextureAttachment> m_TextureAttachmentRequests;
 

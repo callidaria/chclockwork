@@ -151,7 +151,11 @@ class Texture;
 
 struct TextureDataTuple
 {
-	vector<TextureData> data;  // TODO make this a pointer instead
+	// utility
+	void gpu_upload();
+
+	// data
+	vector<TextureData> data;
 	Texture* texture;
 	TextureFormat format;
 	TextureFeatures features;
@@ -165,12 +169,13 @@ public:
 	void register_subtexture(TextureData& data);
 
 	// load
-	static void load_colour(Texture* texture,vec3 colour,TextureFormat format,
+	static void load_colour(Texture* texture,vec3 colour,TextureFormat format,TextureFeatures feat,
 							ThreadedQueue<TextureDataTuple>* q);
 	static void load_texture(Texture* texture,const char* path,TextureFormat format,TextureFeatures feat,
 							 ThreadedQueue<TextureDataTuple>* q);
 	void gpu_upload();
-	void gpu_upload(vector<TextureData> data);
+	void gpu_upload(vector<TextureData>& data);
+	static void gpu_upload_complete(TextureDataTuple& tp);
 
 #ifdef VKBUILD
 	void close_upload_submissions();
@@ -303,14 +308,12 @@ enum CubemapComponentChannel : u8
 struct Cubemap
 {
 	// utility
-	static void load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<Cubemap*>* q);
+	static void load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q);
 	void load_colour(vec3 colour);
 	void load_YUpLH(const char* path,TextureFormat fmt);
-	void gpu_upload();
 	void vanish();
 
 	// data
 	Texture cubemap;
-	vector<TextureData> data;
-	TextureFormat format;
+	vector<TextureData> data = vector<TextureData>(CUBEMAP_COMPONENT_CHANNEL_COUNT);
 };

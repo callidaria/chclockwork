@@ -1491,7 +1491,8 @@ Texture* Renderer::register_texture(vec3 colour,TextureFormat format)
 				  "monochrome format should not be set for textures, defined by a colour vector");
 	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
 	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load_colour,p_Texture,colour,format,&m_MeshTextureUploadQueue);
+	thread __LoadThread(Texture::load_colour,p_Texture,colour,format,
+						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1508,7 +1509,7 @@ Texture* Renderer::register_texture(const char* path,TextureFormat format,Textur
 	COMM_LOG("mesh texture register of %s",path);
 	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
 	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load_texture,p_Texture,path,format,feat,&m_MeshTextureUploadQueue);
+	thread __LoadThread(Texture::load_texture,p_Texture,path,format,feat,&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1550,7 +1551,7 @@ Cubemap* Renderer::register_cubemap_classical(const char* path,TextureFormat for
 {
 	Cubemap* p_Cubemap = &m_Cubemaps.mem[m_Cubemaps.next_free()];
 	new(p_Cubemap) Cubemap();
-	thread __LoadThread(Cubemap::load,p_Cubemap,path,format,&m_CubemapUploadQueue);
+	thread __LoadThread(Cubemap::load,p_Cubemap,path,format,&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Cubemap;
 }
@@ -1859,34 +1860,20 @@ void Renderer::_gpu_upload()
 	m_TextureStagingFreeQueue[g_GPU.active_buffer].mut.unlock();
 
 	// mesh textures
-	bool __MeshTextureUpdated = false;
-	m_MeshTextureUploadQueue.mut.lock();
-	while (m_MeshTextureUploadQueue.tqueue.size())
+	bool __TextureUpdated = false;
+	m_TextureUploadQueue.mut.lock();
+	while (m_TextureUploadQueue.tqueue.size())
 	{
-		TextureDataTuple& p_Tuple = m_MeshTextureUploadQueue.tqueue.front();
-		p_Tuple.texture->allocate(p_Tuple.data[0].width,p_Tuple.data[0].height,p_Tuple.format,p_Tuple.features);
-		p_Tuple.texture->transition_texture_transfer();
-		p_Tuple.texture->gpu_upload(p_Tuple.data);
-		m_MeshTextureUploadQueue.tqueue.pop();
+		TextureDataTuple& p_Tuple = m_TextureUploadQueue.tqueue.front();
+		p_Tuple.gpu_upload();
+		m_TextureUploadQueue.tqueue.pop();
 		m_TextureStagingFreeQueue[g_GPU.active_buffer].push(p_Tuple.texture);
-		__MeshTextureUpdated = true;
+		__TextureUpdated = true;
 	}
-	m_MeshTextureUploadQueue.mut.unlock();
-
-	// cubemap uploads
-	m_CubemapUploadQueue.mut.lock();
-	while (m_CubemapUploadQueue.tqueue.size())
-	{
-		Cubemap* p_Cubemap = m_CubemapUploadQueue.tqueue.front();
-		p_Cubemap->gpu_upload();
-		m_CubemapUploadQueue.tqueue.pop();
-		m_TextureStagingFreeQueue[g_GPU.active_buffer].push(&p_Cubemap->cubemap);
-		__MeshTextureUpdated = true;
-	}
-	m_CubemapUploadQueue.mut.unlock();
+	m_TextureUploadQueue.mut.unlock();
 
 	// link results, process attachments
-	if (!__MeshTextureUpdated) return;
+	if (!__TextureUpdated) return;
 	for (lptr<TextureAttachment> p_Attachment = m_TextureAttachmentRequests.begin();
 		 p_Attachment!=m_TextureAttachmentRequests.end();)
 	{

@@ -321,16 +321,15 @@ UniformBuffer::UniformBuffer()
 
 	// default texture placeholder
 	COMM_LOG("creating default texture placeholder");
-	vector<TextureData> __DefaultColour;
+	vector<TextureData> __DefaultColour = vector<TextureData>(1);
 	__DefaultColour.back().load(TEXTURE_DEFAULT_COLOUR);
-	default_texture.allocate(__DefaultColour[0].width,__DefaultColour[0].height,TEXTURE_FORMAT_SRGB);
-	default_texture.transition_texture_transfer();
-	default_texture.gpu_upload(__DefaultColour);
+	TextureDataTuple{ __DefaultColour,&default_texture,TEXTURE_FORMAT_SRGB, }.gpu_upload();
 
 	// default cubemap placeholder
 	COMM_LOG("creating default cubemap placeholder");
 	default_cubemap.load_colour(CUBEMAP_DEFAULT_COLOUR);
-	default_cubemap.gpu_upload();
+	TextureDataTuple{ default_cubemap.data,&default_cubemap.cubemap,
+			TEXTURE_FORMAT_SRGB,TEXTURE_FEATURE_CUBEMAP_BIT }.gpu_upload();
 
 	// entry descriptor pool sizes into configuration
 	// starting with uniform buffer type allocation, then combined image sampler

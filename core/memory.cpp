@@ -399,6 +399,17 @@ void TextureData::vanish()
 }
 
 /**
+ *	perform standard vram texture upload over threaded, preloaded texture data
+ */
+void TextureDataTuple::gpu_upload()
+{
+	texture->allocate(data[0].width,data[0].height,format,features);
+	texture->transition_texture_transfer();
+	texture->gpu_upload(data);
+	// FIXME broken in case not all data in vector is the same size
+}
+
+/**
  *	setup texture buffer
  *	\param width: texture width
  *	\param height: texture height
@@ -549,13 +560,20 @@ void Texture::register_subtexture(TextureData& data)
  *	\param texture: pointer to texture in memory
  *	\param colour: colour of generated monocoloured texture
  *	\param format: texture colour channel format
+ *	\param feat: bitwise texture features
  *	\param q: thread safe queue for texture vram upload
  */
-void Texture::load_colour(Texture* texture,vec3 colour,TextureFormat format,ThreadedQueue<TextureDataTuple>* q)
+void Texture::load_colour(Texture* texture,vec3 colour,TextureFormat format,TextureFeatures feat,
+						  ThreadedQueue<TextureDataTuple>* q)
 {
 	TextureData __Data;
 	__Data.load(colour);
-	q->push(TextureDataTuple{ { __Data },texture,format });
+	q->push(TextureDataTuple{
+			.data = vector<TextureData>{ __Data },
+			.texture = texture,
+			.format = format,
+			.features = feat
+		});
 }
 
 /**
@@ -572,8 +590,14 @@ void Texture::load_texture(Texture* texture,const char* path,TextureFormat forma
 	TextureData __Data;
 	if (format==TEXTURE_FORMAT_RGBu11) __Data.load_hdr(path);
 	else __Data.load(path);
-	q->push(TextureDataTuple{ { __Data },texture,format,feat });
+	q->push(TextureDataTuple{
+			.data = vector<TextureData>{ __Data },
+			.texture = texture,
+			.format = format,
+			.features = feat
+		});
 }
+// TODO join functions through union pass, also give hdr as a possible type
 
 /**
  *	upload all registered subtexture uploads, this should be run for texture atlasses
@@ -601,7 +625,7 @@ void Texture::gpu_upload()
  *	\note OGL: has to be uploaded in main thread
  *	\note OGL: target texture has to be bound before uploading
  */
-void Texture::gpu_upload(vector<TextureData> data)
+void Texture::gpu_upload(vector<TextureData>& data)
 {
 #ifdef VKBUILD
 	for (size_t i=0;i<data.size();i++) _setup_buffer_copy(m_UploadCursor,data[i],i);
@@ -1269,10 +1293,16 @@ void GPUPixelBuffer::gpu_upload(u8 channel)
  *	\param q: target gpu upload queue
  *	\note this is intended to be called as a subthread, to stream in cubemap data alongside execution
  */
-void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<Cubemap*>* q)
+void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q)
 {
 	cubemap->load_YUpLH(path,format);
-	q->push(cubemap);
+	q->push(TextureDataTuple {
+			.data = cubemap->data,
+			.texture = &cubemap->cubemap,
+			.format = format,
+			.features = TEXTURE_FEATURE_CUBEMAP_BIT
+		});
+	// FIXME !!this copies vector data directly, use a pointer instead!! shallow copy is preferred in this case!
 }
 
 /**
@@ -1281,7 +1311,6 @@ void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,Thread
  */
 void Cubemap::load_colour(vec3 colour)
 {
-	format = TEXTURE_FORMAT_SRGB;
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++) data[i].load(colour);
 }
 
@@ -1293,25 +1322,13 @@ void Cubemap::load_colour(vec3 colour)
  */
 void Cubemap::load_YUpLH(const char* path,TextureFormat fmt)
 {
-	format = fmt;
 	std::filesystem::path __CmDir(path);
-	data.resize(CUBEMAP_COMPONENT_CHANNEL_COUNT);
 	data[CUBEMAP_COMPONENT_CHANNEL_POSX].load((__CmDir/"posx.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGX].load((__CmDir/"negx.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGY].load((__CmDir/"posy.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_POSY].load((__CmDir/"negy.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_POSZ].load((__CmDir/"posz.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGZ].load((__CmDir/"negz.jpg").c_str());
-}
-
-/**
- *	upload cubemap texture data to vram
- */
-void Cubemap::gpu_upload()
-{
-	cubemap.allocate(data[0].width,data[0].height,format,TEXTURE_FEATURE_CUBEMAP_BIT);
-	cubemap.transition_texture_transfer();
-	cubemap.gpu_upload(data);
 }
 
 /**
