@@ -99,6 +99,15 @@ private:
 // ----------------------------------------------------------------------------------------------------
 // Texture
 
+enum TextureSourceType : u8
+{
+	TEXTURE_SOURCE_TYPE_UNSPECIFIED,
+	TEXTURE_SOURCE_TYPE_COLOUR,
+	TEXTURE_SOURCE_TYPE_IMAGE,
+	TEXTURE_SOURCE_TYPE_HDR,
+	TEXTURE_SOURCE_TYPE_COUNT
+};
+
 enum TextureFormat : u8
 {
 	TEXTURE_FORMAT_RGBA,
@@ -121,6 +130,16 @@ enum TexDataType : u8
 	TEXTURE_DATA_TYPE_U8,
 	TEXTURE_DATA_TYPE_UF11,
 	TEXTURE_DATA_TYPE_COUNT
+};
+
+struct TextureSource
+{
+	union TextureSourceUnion
+	{
+		vec3 colour;
+		const char* path;
+	} source;
+	TextureSourceType type = TEXTURE_SOURCE_TYPE_UNSPECIFIED;
 };
 
 struct TexDataBuffer
@@ -170,10 +189,8 @@ public:
 	void register_subtexture(TextureData& data);
 
 	// load
-	static void load_colour(Texture* texture,vec3 colour,TextureFormat format,TextureFeatures feat,
-							ThreadedQueue<TextureDataTuple>* q);
-	static void load_texture(Texture* texture,const char* path,TextureFormat format,TextureFeatures feat,
-							 ThreadedQueue<TextureDataTuple>* q);
+	static void load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat,
+					 ThreadedQueue<TextureDataTuple>* q);
 	void gpu_upload();
 	void gpu_upload(TextureData* data,size_t arrsize=1);
 
@@ -319,5 +336,5 @@ struct Cubemap
 
 	// data
 	Texture cubemap;
-	TextureData* data = (TextureData*)malloc(CUBEMAP_COMPONENT_CHANNEL_COUNT*sizeof(TextureData));
+	TextureData* data;
 };

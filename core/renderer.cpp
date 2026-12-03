@@ -1318,6 +1318,9 @@ void Renderer::vanish()
 	g_VertexBufferHeap[VERTEX_BUFFER_TYPE_STATIC].vanish();
 	g_VertexBufferHeap[VERTEX_BUFFER_TYPE_DYNAMIC].vanish();
 	g_UniformBuffer.vanish();
+
+	// removing pools
+	Texture::TEXTURE_DATA_MEMORY_POOL.vanish();
 #endif
 
 	/*
@@ -1490,9 +1493,11 @@ Texture* Renderer::register_texture(vec3 colour,TextureFormat format)
 	COMM_ERR_COND(format==TEXTURE_FORMAT_MONOCHROME,
 				  "monochrome format should not be set for textures, defined by a colour vector");
 	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
+	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_COLOUR };
+	__Source.source.colour = colour;
 	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load_colour,p_Texture,colour,format,
-						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue);
+	thread __LoadThread(Texture::load,p_Texture,__Source,format,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
+						&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1508,8 +1513,10 @@ Texture* Renderer::register_texture(const char* path,TextureFormat format,Textur
 {
 	COMM_LOG("mesh texture register of %s",path);
 	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
+	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_IMAGE };
+	__Source.source.path = path;
 	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load_texture,p_Texture,path,format,feat,&m_TextureUploadQueue);
+	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat,&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1564,7 +1571,15 @@ Cubemap* Renderer::register_cubemap_classical(const char* path,TextureFormat for
  */
 Texture* Renderer::register_cubemap_hdr(const char* path)
 {
-	return register_texture(path,TEXTURE_FORMAT_RGBu11,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT);
+	COMM_LOG("hdr irradiance texture register of %s",path);
+	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
+	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_HDR };
+	__Source.source.path = path;
+	new(p_Texture) Texture();
+	thread __LoadThread(Texture::load,p_Texture,__Source,TEXTURE_FORMAT_RGBu11,
+						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue);
+	__LoadThread.detach();
+	return p_Texture;
 }
 
 /**
@@ -1793,7 +1808,7 @@ void Renderer::_update_text()
 }
 
 /**
- *	draw final frame
+ *	draw final frame result
  */
 void Renderer::_update_target()
 {

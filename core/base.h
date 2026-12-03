@@ -179,7 +179,7 @@ vec3(0);
 // default cubemap colour
 constexpr vec3 CUBEMAP_DEFAULT_COLOUR =
 #ifdef DEBUG
-vec3(.1f);
+vec3(1.f);
 #else
 vec3(0);
 #endif
@@ -498,6 +498,14 @@ public:
 		m_MCR.free_memory_segment(MemoryRange{ (size_t)(mem-m_MEM),m_LUT[mem] });
 		m_LUT.erase(mem);
 		m_Mutex.unlock();
+	}
+
+	/**
+	 *	free pool memory
+	 */
+	void vanish()
+	{
+		free(m_MEM);
 	}
 
 private:

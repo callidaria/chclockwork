@@ -558,43 +558,32 @@ void Texture::register_subtexture(TextureData& data)
 }
 
 /**
- *	load monocolour texture into ram in background & register for vram upload when ready
+ *	load texture source into ram in background & register for vram upload when ready
  *	\param texture: pointer to texture in memory
- *	\param colour: colour of generated monocoloured texture
+ *	\param source: texture data source
  *	\param format: texture colour channel format
  *	\param feat: bitwise texture features
  *	\param q: thread safe queue for texture vram upload
  *	\note this is ideally run in a subthread, for parallel texture import
  */
-void Texture::load_colour(Texture* texture,vec3 colour,TextureFormat format,TextureFeatures feat,
-						  ThreadedQueue<TextureDataTuple>* q)
+void Texture::load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat,
+				   ThreadedQueue<TextureDataTuple>* q)
 {
 	TextureData* p_Data = TEXTURE_DATA_MEMORY_POOL.acquire_memory();
-	p_Data->load(colour);
-	q->push(TextureDataTuple{
-			.data = p_Data,
-			.texture = texture,
-			.format = format,
-			.features = feat
-		});
-}
-// FIXME microallocations are not advisable in any case
 
-/**
- *	load texture into ram in background & register for vram upload when ready
- *	\param texture: pointer to texture in memory
- *	\param path: path to texture
- *	\param format: texture colour channel format
- *	\param feat: bitwise texture features
- *	\param q: thread safe queue for texture vram upload
- *	\note this is ideally run in a subthread, for parallel texture import
- */
-void Texture::load_texture(Texture* texture,const char* path,TextureFormat format,TextureFeatures feat,
-							 ThreadedQueue<TextureDataTuple>* q)
-{
-	TextureData* p_Data = TEXTURE_DATA_MEMORY_POOL.acquire_memory();
-	if (format==TEXTURE_FORMAT_RGBu11) p_Data->load_hdr(path);
-	else p_Data->load(path);
+	// load texture data, based on type
+	switch (source.type)
+	{
+	case TEXTURE_SOURCE_TYPE_COLOUR: p_Data->load(source.source.colour);
+		break;
+	case TEXTURE_SOURCE_TYPE_IMAGE: p_Data->load(source.source.path);
+		break;
+	case TEXTURE_SOURCE_TYPE_HDR: p_Data->load_hdr(source.source.path);
+		break;
+	default: COMM_ERR("texture source type not supported, or source type is undefined");
+	};
+
+	// request texture buffer upload to vram in main gpu upload routine
 	q->push(TextureDataTuple{
 			.data = p_Data,
 			.texture = texture,
@@ -602,7 +591,6 @@ void Texture::load_texture(Texture* texture,const char* path,TextureFormat forma
 			.features = feat
 		});
 }
-// TODO join functions through union pass, also give hdr as a possible type
 
 /**
  *	upload all registered subtexture uploads, this should be run for texture atlasses
@@ -1316,6 +1304,7 @@ void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,Thread
  */
 void Cubemap::load_colour(vec3 colour)
 {
+	data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT);
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++) data[i].load(colour);
 }
 
@@ -1328,6 +1317,7 @@ void Cubemap::load_colour(vec3 colour)
 void Cubemap::load_YUpLH(const char* path,TextureFormat fmt)
 {
 	std::filesystem::path __CmDir(path);
+	data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT);
 	data[CUBEMAP_COMPONENT_CHANNEL_POSX].load((__CmDir/"posx.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGX].load((__CmDir/"negx.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGY].load((__CmDir/"posy.jpg").c_str());
