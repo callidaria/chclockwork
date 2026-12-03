@@ -473,6 +473,15 @@ public:
 	}
 
 	/**
+	 *	free pool memory
+	 */
+	inline ~MemoryPool()
+	{
+		COMM_MSG(LOG_CYAN,"[EOP] destruction of memory pool");
+		free(m_MEM);
+	}
+
+	/**
 	 *	gain pointer to free preallocated memory from pool. this operation is thread safe
 	 *	\param count: (default 1) will be array size, when target pointer represents an array
 	 *	\returns pointer to default initialized memory from pool
@@ -492,20 +501,12 @@ public:
 	 *	release pool memory after usage. this operation is thread safe
 	 *	\param pointer to pool memory, same as acquired from acquire_memory()
 	 */
-	void free_memory(T* mem)
+	inline void free_memory(T* mem)
 	{
 		m_Mutex.lock();
 		m_MCR.free_memory_segment(MemoryRange{ (size_t)(mem-m_MEM),m_LUT[mem] });
 		m_LUT.erase(mem);
 		m_Mutex.unlock();
-	}
-
-	/**
-	 *	free pool memory
-	 */
-	void vanish()
-	{
-		free(m_MEM);
 	}
 
 private:

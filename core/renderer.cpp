@@ -1318,9 +1318,6 @@ void Renderer::vanish()
 	g_VertexBufferHeap[VERTEX_BUFFER_TYPE_STATIC].vanish();
 	g_VertexBufferHeap[VERTEX_BUFFER_TYPE_DYNAMIC].vanish();
 	g_UniformBuffer.vanish();
-
-	// removing pools
-	Texture::TEXTURE_DATA_MEMORY_POOL.vanish();
 #endif
 
 	/*
