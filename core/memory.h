@@ -336,5 +336,5 @@ struct Cubemap
 
 	// data
 	Texture cubemap;
-	TextureData* data;
+	TextureData* data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT);
 };

@@ -437,7 +437,6 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat
 	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,__MemoryRange,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 	// TODO optimize, do not rely on coherent bit and flush explicitly later
-	// TODO !!!!kill staging buffer after upload for all textures, except those that are used by atlasses!!!!
 
 	// image buffer
 	VkImageCreateInfo __ImageInfo = {  };
@@ -1304,8 +1303,8 @@ void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,Thread
  */
 void Cubemap::load_colour(vec3 colour)
 {
-	data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT);
-	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++) data[i].load(colour);
+	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
+		data[i].load(colour);
 }
 
 /**
@@ -1317,7 +1316,6 @@ void Cubemap::load_colour(vec3 colour)
 void Cubemap::load_YUpLH(const char* path,TextureFormat fmt)
 {
 	std::filesystem::path __CmDir(path);
-	data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT);
 	data[CUBEMAP_COMPONENT_CHANNEL_POSX].load((__CmDir/"posx.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGX].load((__CmDir/"negx.jpg").c_str());
 	data[CUBEMAP_COMPONENT_CHANNEL_NEGY].load((__CmDir/"posy.jpg").c_str());

@@ -179,7 +179,7 @@ vec3(0);
 // default cubemap colour
 constexpr vec3 CUBEMAP_DEFAULT_COLOUR =
 #ifdef DEBUG
-vec3(1.f);
+vec3(.1f);
 #else
 vec3(0);
 #endif
