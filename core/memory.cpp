@@ -408,7 +408,6 @@ void TextureDataTuple::gpu_upload()
 	texture->transition_texture_transfer();
 	texture->gpu_upload(data,data_count);
 	Texture::TEXTURE_DATA_MEMORY_POOL.free_memory(data);
-	// FIXME broken in case not all data in vector is the same size
 }
 
 /**

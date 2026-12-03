@@ -1,4 +1,0 @@
-* TODO
-
-- join static texture load functions by union
-- texture buffer allocation broken for unequal size in texture data array
