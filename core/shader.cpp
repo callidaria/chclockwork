@@ -297,6 +297,8 @@ static inline void _shader_interface_automap(const char* path,ShaderInterface& i
  */
 UniformBuffer::UniformBuffer()
 {
+	mcr.allocate(SHADER_UNIFORM_BUFFER_MEMSIZE);
+
 	// setup default sampler, this is mostly for render to texture buffer shader reintroduction
 	COMM_LOG("creating default sampler");
 	VkSamplerCreateInfo __SamplerInfo = {  };
@@ -321,7 +323,7 @@ UniformBuffer::UniformBuffer()
 
 	// default texture placeholder
 	COMM_LOG("creating default texture placeholder");
-	TextureData* __DefaultColour = Texture::acquire_texture_data_memory();
+	TextureData* __DefaultColour = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory();
 	__DefaultColour->load(TEXTURE_DEFAULT_COLOUR);
 	TextureDataTuple{ __DefaultColour,&default_texture,TEXTURE_FORMAT_SRGB, }.gpu_upload();
 

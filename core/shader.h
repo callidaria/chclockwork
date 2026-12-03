@@ -119,7 +119,7 @@ public:
 	VkDescriptorPool descriptor_pool;
 	VkDescriptorSetLayout layouts[GPU_GUARANTEED_SET_COUNT];
 	VkBuffer ubo[GPU_BUFFER_COUNT];
-	MemoryChunkResource mcr = MemoryChunkResource(SHADER_UNIFORM_BUFFER_MEMSIZE);
+	MemoryChunkResource mcr;
 
 	// standards
 	VkSampler default_sampler;

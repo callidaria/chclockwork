@@ -448,14 +448,14 @@ struct MemoryRange
 class MemoryChunkResource
 {
 public:
-	MemoryChunkResource(size_t size);
+	void allocate(size_t size);
 	size_t acquire_memory_segment(size_t size);
 	size_t acquire_memory_segment_aligned(size_t size);
 	void free_memory_segment(MemoryRange seg);
 
 private:
 	vector<MemoryRange> m_MemorySegments;
-	const size_t m_FullSize;
+	size_t m_FullSize;
 };
 
 template<typename T> class MemoryPool
@@ -463,39 +463,48 @@ template<typename T> class MemoryPool
 public:
 
 	/**
-	 *	TODO
+	 *	allocate memory pool & setup available ranges
+	 *	\param size: pool allocation size
 	 */
 	inline MemoryPool(size_t size)
 	{
 		m_MEM = (T*)malloc(size*sizeof(T));
-		m_MCR = MemoryChunkResource(size);
+		m_MCR.allocate(size);
 	}
 
 	/**
-	 *	TODO
+	 *	gain pointer to free preallocated memory from pool. this operation is thread safe
+	 *	\param count: (default 1) will be array size, when target pointer represents an array
+	 *	\returns pointer to default initialized memory from pool
 	 */
 	inline T* acquire_memory(size_t count=1)
 	{
-		size_t __Offset = m_MCR.acquire_memory_segment(count*sizeof(T));
+		m_Mutex.lock();
+		size_t __Offset = m_MCR.acquire_memory_segment(count);
 		T* __Out = m_MEM+__Offset;
 		m_LUT[__Out] = count;
+		m_Mutex.unlock();
 		for (size_t i=0;i<count;i++) __Out[i] = T{  };
-		return m_MEM;
+		return __Out;
 	}
 
 	/**
-	 *	TODO
+	 *	release pool memory after usage. this operation is thread safe
+	 *	\param pointer to pool memory, same as acquired from acquire_memory()
 	 */
 	void free_memory(T* mem)
 	{
+		m_Mutex.lock();
 		m_MCR.free_memory_segment(MemoryRange{ (size_t)(mem-m_MEM),m_LUT[mem] });
 		m_LUT.erase(mem);
+		m_Mutex.unlock();
 	}
 
 private:
 	MemoryChunkResource m_MCR;
 	T* m_MEM;
 	map<T*,size_t> m_LUT;
+	std::mutex m_Mutex;
 };
 
 

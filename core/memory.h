@@ -25,7 +25,7 @@ public:
 	static void bind(u8 bfrs,size_t vofs,size_t iofs=0);
 
 public:
-	MemoryChunkResource mcr = MemoryChunkResource(MEMORY_VBO_HEAP_MEMSIZE);
+	MemoryChunkResource mcr;
 	void* mem;
 
 private:
@@ -215,6 +215,10 @@ public:
 	u32 width,height;
 	u16 layercount,mipcount;
 	bool allocated = false;
+
+	// global texture data pool
+	static inline MemoryPool<TextureData> TEXTURE_DATA_MEMORY_POOL
+			= MemoryPool<TextureData>(TEXTURE_DATA_POOL_SIZE);
 
 private:
 #ifdef VKBUILD

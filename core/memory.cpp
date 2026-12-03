@@ -38,6 +38,7 @@ VertexBufferHeap::VertexBufferHeap(VkBuffer* buffer,size_t size)
 	: m_Buffer(buffer)
 {
 	COMM_AWT("allocating vram heap for vertex buffers");
+	mcr.allocate(size);
 	g_GPU.generate_buffer(*m_Buffer,m_Memory,size,VK_BUFFER_USAGE_TRANSFER_DST_BIT
 						  |VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
 						  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
@@ -406,6 +407,7 @@ void TextureDataTuple::gpu_upload()
 	texture->allocate(data[0].width,data[0].height,format,features);
 	texture->transition_texture_transfer();
 	texture->gpu_upload(data,data_count);
+	Texture::TEXTURE_DATA_MEMORY_POOL.free_memory(data);
 	// FIXME broken in case not all data in vector is the same size
 }
 
@@ -562,11 +564,12 @@ void Texture::register_subtexture(TextureData& data)
  *	\param format: texture colour channel format
  *	\param feat: bitwise texture features
  *	\param q: thread safe queue for texture vram upload
+ *	\note this is ideally run in a subthread, for parallel texture import
  */
 void Texture::load_colour(Texture* texture,vec3 colour,TextureFormat format,TextureFeatures feat,
 						  ThreadedQueue<TextureDataTuple>* q)
 {
-	TextureData* p_Data = Texture::acquire_texture_data_memory();
+	TextureData* p_Data = TEXTURE_DATA_MEMORY_POOL.acquire_memory();
 	p_Data->load(colour);
 	q->push(TextureDataTuple{
 			.data = p_Data,
@@ -584,11 +587,12 @@ void Texture::load_colour(Texture* texture,vec3 colour,TextureFormat format,Text
  *	\param format: texture colour channel format
  *	\param feat: bitwise texture features
  *	\param q: thread safe queue for texture vram upload
+ *	\note this is ideally run in a subthread, for parallel texture import
  */
 void Texture::load_texture(Texture* texture,const char* path,TextureFormat format,TextureFeatures feat,
 							 ThreadedQueue<TextureDataTuple>* q)
 {
-	TextureData* p_Data = Texture::acquire_texture_data_memory();
+	TextureData* p_Data = TEXTURE_DATA_MEMORY_POOL.acquire_memory();
 	if (format==TEXTURE_FORMAT_RGBu11) p_Data->load_hdr(path);
 	else p_Data->load(path);
 	q->push(TextureDataTuple{
@@ -631,8 +635,6 @@ void Texture::gpu_upload(TextureData* data,size_t size)
 #ifdef VKBUILD
 	for (size_t i=0;i<size;i++) _setup_buffer_copy(m_UploadCursor,data[i],i);
 	gpu_upload();
-	data
-	free(data);
 #else
 	//glTexImage2D(GL_TEXTURE_2D,0,_texture_format_internal[m_Format],data.width,data.height,0,
 	//			 _texture_formats[m_Format].format,GL_UNSIGNED_BYTE,data.data);

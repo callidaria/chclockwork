@@ -82,9 +82,9 @@ BitwiseWords::BitwiseWords(const BitwiseWords& o)
  *	initialize chunk resource
  *	\param size: size of entire unsegmented resource chunk in bytes
  */
-MemoryChunkResource::MemoryChunkResource(size_t size)
-	: m_FullSize(size)
+void MemoryChunkResource::allocate(size_t size)
 {
+	m_FullSize = size;
 	m_MemorySegments.push_back({
 			.offset = 0,
 			.range = size
