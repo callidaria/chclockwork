@@ -9,21 +9,26 @@ void ParcourParcs::init()
 	// pipelines
 	lptr<ShaderPipeline> __BulbPipeline = g_Renderer.register_pipeline(
 		"./shader/vulkan/bin/bulb.vert","./shader/vulkan/bin/bulb.frag",
-			TARGET_RESOLUTION_FULLSCREEN,RENDERER_GEOMETRY_BUFFER_FORMAT,SPF_DEFAULT);
+			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT);
 	lptr<ShaderPipeline> __AnimationPipeline = g_Renderer.register_pipeline(
 			"./shader/vulkan/bin/animation.vert","./shader/vulkan/bin/gpass.frag",
-			TARGET_RESOLUTION_FULLSCREEN,RENDERER_GEOMETRY_BUFFER_FORMAT,SPF_DEFAULT);
+			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT);
 	lptr<ShaderPipeline> __BulbShadowPipeline = g_Renderer.register_pipeline(
 			"./shader/vulkan/bin/bulb_shadow.vert","./shader/vulkan/bin/shadow.frag",
-			TARGET_RESOLUTION_FULLSCREEN,RENDERER_DEPTH_BUFFER_FORMAT,SPF_FLIPPED);
+			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
 	lptr<ShaderPipeline> __AnimationShadowPipeline = g_Renderer.register_pipeline(
 			"./shader/vulkan/bin/animation_shadow.vert","./shader/vulkan/bin/shadow.frag",
-			TARGET_RESOLUTION_FULLSCREEN,RENDERER_DEPTH_BUFFER_FORMAT,SPF_FLIPPED);
+			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
+	lptr<ShaderPipeline> __CubemapPipeline = g_Renderer.register_pipeline(
+			"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
+			//"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
+			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches
 	lptr<GeometryBatch> __EnviroBatch = g_Renderer.register_deferred_geometry_batch(4);
 	lptr<ParticleBatch> __BulbBatch = g_Renderer.register_deferred_particle_batch(__BulbPipeline);
 	m_AnimBatch = g_Renderer.register_deferred_geometry_batch(__AnimationPipeline,1);
+	lptr<GeometryBatch> __CubemapBatch = g_Renderer.register_geometry_batch(__CubemapPipeline,1);
 
 	// setup geometry batch
 	GeometryTuple* __Floor = __EnviroBatch->add_geometry(Mesh::CUBE);
@@ -41,15 +46,26 @@ void ParcourParcs::init()
 	g_Renderer.animate(&m_DudeMesh);
 	m_SpineJointTransform = &m_DudeMesh.find_joint("metarig_spine")->local_transform;
 
+	// cubemap
+	GeometryTuple* __Cubemap = __CubemapBatch->add_geometry(Mesh::CUBEMAP_CUBE,CUBEMAP_CUBE_VERTEX_LENGTH,
+															CUBEMAP_CUBE_FLOAT_STRIDE*sizeof(f32));
+	__CubemapBatch->load();
+
+	// attach memory
+	__Floor->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_FloorTransform);
+	__Box15->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_Box15Transform);
+	__Box16->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_Box16Transform);
+	__Sphere->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_SphereTransform);
+	m_Dude->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_DudeTransform);
+
 	// transform objects
-	__Floor->transform.scale(vec3(10,10,.1f));
-	__Floor->transform.translate(vec3(0,0,-1));
-	__Floor->object_uniform_data.texel = 10.f;
-	__Floor->object_uniform_data.texel = 10.f;
-	__Box15->transform.transform(vec3(4,4,.75f),vec3(.75f),vec3(.0f));
-	__Box16->transform.transform(vec3(-4,4,1),vec3(.5f),vec3(.0f));
-	__Box16->object_uniform_data.texel = 4.f;
-	__Sphere->transform.transform(vec3(0,-4,.5f),vec3(.5f),vec3(.0f));
+	m_FloorTransform.transform.scale(vec3(10,10,.1f));
+	m_FloorTransform.transform.translate(vec3(0,0,-1));
+	m_FloorTransform.texel = 10.f;
+	m_Box15Transform.transform.transform(vec3(4,4,.75f),vec3(.75f),vec3(.0f));
+	m_Box16Transform.transform.transform(vec3(-4,4,1),vec3(.5f),vec3(.0f));
+	m_Box16Transform.texel = 4.f;
+	m_SphereTransform.transform.transform(vec3(0,-4,.5f),vec3(.5f),vec3(.0f));
 
 	// materials
 	Material* __FabricMaterial = g_Renderer.register_material(
@@ -70,6 +86,11 @@ void ParcourParcs::init()
 	Material* __DudeMaterial = g_Renderer.register_material(
 			g_Renderer.register_texture("./res/private/texmex.jpg",TEXTURE_FORMAT_SRGB)
 		);
+
+	// cubemap
+	//Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("./res/ibl/russia.hdr");
+	Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("./res/cm/yokohama",TEXTURE_FORMAT_SRGB);
+	__Cubemap->ubo.attach_texture(0,&__CubemapTexture->cubemap);
 
 	// lightbulbs
 	__BulbBatch->load(Mesh::SPHERE,TEST_LIGHTBULB_COUNT,sizeof(BallIndex));
@@ -185,12 +206,12 @@ void ParcourParcs::update()
 	m_PlayerMomentum.update(m_PlayerPosition,g_Frame.delta_time);
 
 	// player transformation
-	m_Dude->transform.reset();
-	m_Dude->transform.rotate_x(90.f);
-	m_Dude->transform.translate(-__CenteredPosition);
-	m_Dude->object_uniform_data.model = glm::translate(mat4(1.f),m_PlayerPosition)
+	m_DudeTransform.transform.reset();
+	m_DudeTransform.transform.rotate_x(90.f);
+	m_DudeTransform.transform.translate(-__CenteredPosition);
+	m_DudeTransform.transform.model = glm::translate(mat4(1.f),m_PlayerPosition)
 		* glm::rotate(mat4(1.f),m_PlayerRotation,vec3(0,0,1))
-		* m_Dude->object_uniform_data.model;
+		* m_DudeTransform.transform.model;
 
 	// camera
 	g_Camera.target = m_PlayerPosition;

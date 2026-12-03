@@ -1,5 +1,16 @@
 ## Changelog
 
+### v0.0.3 (DEV)
+
+- single & multi-texture cubemapping
+- skyboxing
+- hdr float texture support
+- improved control over mipmap generation
+- texture buffer staging memory allocation & free optimization
+- new allocation pool system available
+- FIXED: pipelines conform to their render stage, this results in a single pass for n registered pipelines
+
+
 ### v0.0.2 (UNX)
 
 - porting render features to vulkan

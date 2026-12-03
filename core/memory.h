@@ -25,7 +25,7 @@ public:
 	static void bind(u8 bfrs,size_t vofs,size_t iofs=0);
 
 public:
-	MemoryChunkResource mcr = MemoryChunkResource(MEMORY_VBO_HEAP_MEMSIZE);
+	MemoryChunkResource mcr;
 	void* mem;
 
 private:
@@ -99,12 +99,57 @@ private:
 // ----------------------------------------------------------------------------------------------------
 // Texture
 
+enum TextureSourceType : u8
+{
+	TEXTURE_SOURCE_TYPE_UNSPECIFIED,
+	TEXTURE_SOURCE_TYPE_COLOUR,
+	TEXTURE_SOURCE_TYPE_IMAGE,
+	TEXTURE_SOURCE_TYPE_HDR,
+	TEXTURE_SOURCE_TYPE_COUNT
+};
+
 enum TextureFormat : u8
 {
 	TEXTURE_FORMAT_RGBA,
 	TEXTURE_FORMAT_SRGB,
+	TEXTURE_FORMAT_RGBu11,
 	TEXTURE_FORMAT_MONOCHROME,
 	TEXTURE_FORMAT_COUNT
+};
+
+enum TextureFeatures : u8
+{
+	TEXTURE_FEATURE_STANDARD,
+	TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT = 1,
+	TEXTURE_FEATURE_CUBEMAP_BIT = 1<<1,
+};
+
+enum TexDataType : u8
+{
+	TEXTURE_DATA_TYPE_UNSPECIFIED,
+	TEXTURE_DATA_TYPE_U8,
+	TEXTURE_DATA_TYPE_UF11,
+	TEXTURE_DATA_TYPE_COUNT
+};
+
+struct TextureSource
+{
+	union TextureSourceUnion
+	{
+		vec3 colour;
+		const char* path;
+	} source;
+	TextureSourceType type = TEXTURE_SOURCE_TYPE_UNSPECIFIED;
+};
+
+struct TexDataBuffer
+{
+	union TexDataPointer
+	{
+		u8* u8b;
+		u32* uf11b;
+	} buffer;
+	TexDataType type = TEXTURE_DATA_TYPE_UNSPECIFIED;
 };
 
 struct TextureData
@@ -112,37 +157,45 @@ struct TextureData
 	// utility
 	void load(vec3 colour);
 	void load(const char* path);
+	void load_hdr(const char* path);
 	void vanish();
 
 	// data
-	u8* data;
+	TexDataBuffer data;
 	u32 x = 0,y = 0;
 	s32 width = 0,height = 0;
-	bool texture_flag = false;
 };
 
 class Texture;
 
 struct TextureDataTuple
 {
-	TextureData data;
+	// utility
+	void gpu_upload();
+
+	// data
+	TextureData* data;
 	Texture* texture;
 	TextureFormat format;
+	TextureFeatures features;
+	size_t data_count = 1;
 };
 
 class Texture
 {
 public:
 	// data
-	void allocate(u32 wdt,u32 hgt,TextureFormat format);
+	void allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
 	void register_subtexture(TextureData& data);
-	void gpu_upload();
-	void gpu_upload(TextureData& data);
 
-	// utility
-	void generate_mipmap();
+	// load
+	static void load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat,
+					 ThreadedQueue<TextureDataTuple>* q);
+	void gpu_upload();
+	void gpu_upload(TextureData* data,size_t arrsize=1);
 
 #ifdef VKBUILD
+	void close_upload_submissions();
 	void vanish();
 	void transition_texture_transfer();
 	static void transition_depth_texture(VkImage buffer);
@@ -165,7 +218,8 @@ public:
 
 #ifdef VKBUILD
 private:
-	void _setup_buffer_copy(size_t& ofs,TextureData& data);
+	void _setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index=0);
+	void _generate_mipmap();
 #endif
 
 public:
@@ -176,8 +230,12 @@ public:
 
 	// properties
 	u32 width,height;
-	u16 mipcount;
+	u16 layercount,mipcount;
 	bool allocated = false;
+
+	// global texture data pool
+	static inline MemoryPool<TextureData> TEXTURE_DATA_MEMORY_POOL
+			= MemoryPool<TextureData>(TEXTURE_DATA_POOL_SIZE);
 
 private:
 #ifdef VKBUILD
@@ -188,7 +246,7 @@ private:
 	vector<VkBufferImageCopy> m_TextureCopies;
 	size_t m_UploadCursor = 0;
 	void* m_Data;
-	bool m_ActiveAtlas = true;
+	bool m_UploadsActive = true;
 #else
 	u32 m_Memory;
 #endif
@@ -222,10 +280,9 @@ struct Font
 
 struct GPUPixelBuffer
 {
-	// setup
-	void allocate(u32 wdt,u32 hgt,TextureFormat format,u32 padding=0);
-
-	// utilty
+	// utility
+	void allocate(u32 wdt,u32 hgt,TextureFormat format,
+				  TextureFeatures feat=TEXTURE_FEATURE_STANDARD,u32 padding=0);
 	static void load_texture(GPUPixelBuffer* gpb,Rect* pbc,const char* path);
 	static void load_font(GPUPixelBuffer* gpb,Font* font,const char* path,u16 size);
 	void gpu_upload(u8 channel=0);
@@ -233,16 +290,15 @@ struct GPUPixelBuffer
 	// TODO when allocating, rotation boolean can be stored in alpha by signing the float
 	// TODO allow to merge deleted rects when using a dynamic texture atlas
 
+	// data
 	// texture
 	Texture atlas;
-	// TODO turn private?
 
 	// subtexture segmentation
-	vector<Rect> memory_segments;  // FIXME rects are rational, this shouldn't be more than natural
+	ThreadedQueue<TextureData> load_requests;
 	InPlaceArray<Rect> textures = InPlaceArray<Rect>(BUFFER_MAXIMUM_TEXTURE_COUNT);
-	queue<TextureData> load_requests;
+	vector<Rect> memory_segments;  // FIXME rects are rational, this shouldn't be more than natural
 	std::mutex mutex_memory_segments;
-	std::mutex mutex_texture_requests;
 	ThreadSignal signal;
 
 	// precalculation
@@ -252,3 +308,33 @@ struct GPUPixelBuffer
 
 
 #endif
+
+
+// ----------------------------------------------------------------------------------------------------
+// Cubemap
+
+// obviously component order for classical cubemap sampler upload matters in visualization. this is the order.
+enum CubemapComponentChannel : u8
+{
+	CUBEMAP_COMPONENT_CHANNEL_POSX,
+	CUBEMAP_COMPONENT_CHANNEL_NEGX,
+	CUBEMAP_COMPONENT_CHANNEL_POSY,
+	CUBEMAP_COMPONENT_CHANNEL_NEGY,
+	CUBEMAP_COMPONENT_CHANNEL_POSZ,
+	CUBEMAP_COMPONENT_CHANNEL_NEGZ,
+	CUBEMAP_COMPONENT_CHANNEL_COUNT
+};
+
+// classical cubemap, texture to upload as samplerCube in shader
+struct Cubemap
+{
+	// utility
+	static void load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q);
+	void load_colour(vec3 colour);
+	void load_YUpLH(const char* path,TextureFormat fmt);
+	void vanish();
+
+	// data
+	Texture cubemap;
+	TextureData* data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT);
+};

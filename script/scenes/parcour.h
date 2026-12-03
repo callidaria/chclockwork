@@ -73,6 +73,13 @@ private:
 	TargetMomentumSnap m_PlayerMomentum = TargetMomentumSnap(.15f);
 	TargetMomentumSnap m_PlayerAttitude = TargetMomentumSnap(.25f);
 
+	// transforms
+	ObjectTransform m_FloorTransform;
+	ObjectTransform m_Box15Transform;
+	ObjectTransform m_Box16Transform;
+	ObjectTransform m_SphereTransform;
+	ObjectTransform m_DudeTransform;
+
 	// positional correction
 	mat4* m_SpineJointTransform;
 };

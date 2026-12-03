@@ -55,6 +55,7 @@
 #include <glm/gtx/quaternion.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/gtc/packing.hpp>
 
 // texture
 #ifndef STBI_INCLUDE_STB_IMAGE_H
@@ -175,6 +176,14 @@ vec3(0,0,1);
 vec3(0);
 #endif
 
+// default cubemap colour
+constexpr vec3 CUBEMAP_DEFAULT_COLOUR =
+#ifdef DEBUG
+vec3(.1f);
+#else
+vec3(0);
+#endif
+
 
 // ----------------------------------------------------------------------------------------------------
 // Utility
@@ -203,7 +212,7 @@ constexpr const char* LOG_WHITE = "\e[1;30m";
 constexpr const char* LOG_RED = "\e[1;31m";
 constexpr const char* LOG_GREEN = "\e[0;32m";
 constexpr const char* LOG_YELLOW = "\e[1;33m";
-constexpr const char* LOG_BLUE = "\e[0;34m";
+constexpr const char* LOG_BLUE = "\e[1;34m";
 constexpr const char* LOG_PURPLE = "\e[0;35m";
 constexpr const char* LOG_CYAN = "\e[0;36m";
 constexpr const char* LOG_GREY = "\e[0;90m";
@@ -365,7 +374,7 @@ public:
 	InPlaceArray() {  }
 	InPlaceArray(u16 size)
 #ifdef DEBUG
-			: m_Size(size)
+		: m_Size(size),m_StrideInv(1.f/sizeof(T))
 #endif
 	{
 		mem = (T*)malloc(size*sizeof(T));
@@ -392,12 +401,23 @@ public:
 	}
 
 	/**
+	 *	remove by element pointer
+	 *	\param e: element pointer
+	 *	\param val: neutralizing value for removed data
+	 */
+	inline void free_element(T e,T val)
+	{
+		free_element((e-mem)*m_StrideInv,val);
+	}
+
+	/**
 	 *	mark free & neutralize memory at given memory position
 	 *	\param i: index of released element
 	 *	\param val: neutralizing value for removed data
 	 */
 	inline void free_element(size_t i,T val)
 	{
+		COMM_ERR_COND(i>=m_Size,"trying to remove an element from in place array, outside it's allocated range");
 		mem[i] = val;
 		if (i==active_range-1) active_range--;
 		else m_Overwrites.push(i);
@@ -410,9 +430,8 @@ public:
 private:
 	queue<size_t> m_Overwrites;
 	bool m_Alloc = false;
-#ifdef DEBUG
+	f32 m_StrideInv;
 	s32 m_Size = -1;
-#endif
 };
 
 
@@ -429,14 +448,72 @@ struct MemoryRange
 class MemoryChunkResource
 {
 public:
-	MemoryChunkResource(size_t size);
+	void allocate(size_t size);
 	size_t acquire_memory_segment(size_t size);
 	size_t acquire_memory_segment_aligned(size_t size);
-	void free_memory_segment(MemoryRange& seg);
+	void free_memory_segment(MemoryRange seg);
 
 private:
 	vector<MemoryRange> m_MemorySegments;
-	const size_t m_FullSize;
+	size_t m_FullSize;
+};
+
+template<typename T> class MemoryPool
+{
+public:
+
+	/**
+	 *	allocate memory pool & setup available ranges
+	 *	\param size: pool allocation size
+	 */
+	inline MemoryPool(size_t size)
+	{
+		m_MEM = (T*)malloc(size*sizeof(T));
+		m_MCR.allocate(size);
+	}
+
+	/**
+	 *	free pool memory
+	 */
+	inline ~MemoryPool()
+	{
+		COMM_MSG(LOG_CYAN,"[EOP] destruction of memory pool");
+		free(m_MEM);
+	}
+
+	/**
+	 *	gain pointer to free preallocated memory from pool. this operation is thread safe
+	 *	\param count: (default 1) will be array size, when target pointer represents an array
+	 *	\returns pointer to default initialized memory from pool
+	 */
+	inline T* acquire_memory(size_t count=1)
+	{
+		m_Mutex.lock();
+		size_t __Offset = m_MCR.acquire_memory_segment(count);
+		T* __Out = m_MEM+__Offset;
+		m_LUT[__Out] = count;
+		m_Mutex.unlock();
+		for (size_t i=0;i<count;i++) __Out[i] = T{  };
+		return __Out;
+	}
+
+	/**
+	 *	release pool memory after usage. this operation is thread safe
+	 *	\param pointer to pool memory, same as acquired from acquire_memory()
+	 */
+	inline void free_memory(T* mem)
+	{
+		m_Mutex.lock();
+		m_MCR.free_memory_segment(MemoryRange{ (size_t)(mem-m_MEM),m_LUT[mem] });
+		m_LUT.erase(mem);
+		m_Mutex.unlock();
+	}
+
+private:
+	MemoryChunkResource m_MCR;
+	T* m_MEM;
+	map<T*,size_t> m_LUT;
+	std::mutex m_Mutex;
 };
 
 
@@ -459,6 +536,29 @@ struct ThreadSignal
 	std::condition_variable cv;
 	s8 semaphore = 0;
 	bool running = true;
+};
+
+
+// ----------------------------------------------------------------------------------------------------
+// Multithreaded Queue
+
+template<typename T> struct ThreadedQueue
+{
+	// utility
+	/**
+	 *	execute a thread safe queue push, based on mutex in this structure
+	 *	\param val: value to push as a copy
+	 */
+	inline void push(T val)
+	{
+		mut.lock();
+		tqueue.push(val);
+		mut.unlock();
+	}
+
+	// data
+	queue<T> tqueue;
+	std::mutex mut;
 };
 
 
@@ -491,19 +591,18 @@ struct Transform3D
 	void translate(vec3 p);
 	void scale(f32 s);
 	void scale(vec3 s);
-	void scale(f32 s,vec3 a);
-	void scale(vec3 s,vec3 a);
+	void scale(f32 s,vec3 a,vec3 r);
+	void scale(vec3 s,vec3 a,vec3 r);
 	void rotate_x(f32 x);
 	void rotate_y(f32 y);
 	void rotate_z(f32 z);
 	void rotate(vec3 r);
 	void rotate(vec3 r,vec3 a);
 	void reset();
+	vec3 position();
 
 	// data
-	vec3 position = vec3(.0f);
-	vec3 rotation = vec3(.0f);
-	mat4* model;
+	mat4 model = mat4(1.f);
 };
 
 

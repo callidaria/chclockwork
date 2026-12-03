@@ -77,15 +77,11 @@ struct UniformBufferMemory
 // ----------------------------------------------------------------------------------------------------
 // Uniform Buffer Object Locals
 
-struct ObjectInfo
+constexpr u16 RENDERER_GEOMETRY_INFO_LOCATION = 70;
+struct ObjectTransform
 {
-	mat4 model = mat4(1.f);
+	Transform3D transform;
 	f32 texel = 1.f;
-} __attribute__((aligned(64)));
-
-struct ObjectMemory
-{
-	ObjectInfo objinfo;
 } __attribute__((aligned(64)));
 
 
