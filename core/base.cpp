@@ -479,8 +479,8 @@ CoordinateSystem2D::CoordinateSystem2D(f32 xaxis,f32 yaxis)
  *	\param y: camera rotation yaw
  *	\param w: screen resolution width, can also be downscaled to ratio
  *	\param h: screen resolution height, can also be downscaled to ratio
- *	\param f: far plane view distance
  *	\param ifov: field of view in degrees
+ *	\param f: (default 10000.f) far plane view distance
  */
 Camera3D::Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,f32 w,f32 h,f32 ifov,f32 f)
 	: target(tgt),distance(dist),pitch(p),yaw(y),fov(ifov),far(f),m_Ratio(w/h)
@@ -497,7 +497,7 @@ Camera3D::Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,f32 w,f32 h,f32 ifov,f32 f)
  *	\param y: camera rotation yaw
  *	\param w: screen resolution width, can also be downscaled to ratio
  *	\param h: screen resolution height, can also be downscaled to ratio
- *	\param f: far plane view distance
+ *	\param f: (default 10000.f) far plane view distance
  */
 Camera3D::Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,u32 w,u32 h,f32 f)
 	: target(tgt),distance(dist),pitch(p),yaw(y),width(w),height(h),far(f)
@@ -512,7 +512,7 @@ Camera3D::Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,u32 w,u32 h,f32 f)
  *	\param p: camera position
  *	\param w: screen resolution width, can also be downscaled to ratio
  *	\param h: screen resolution height, can also be downscaled to ratio
- *	\param f: far plane view distance
+ *	\param f: (default 10000.f) far plane view distance
  */
 Camera3D::Camera3D(vec3 tgt,vec3 p,u32 w,u32 h,f32 f)
 	: target(tgt),position(p),width(w),height(h),far(f)
@@ -569,6 +569,57 @@ void Camera3D::orthographics()
 void Camera3D::roll(f32 r)
 {
 	up = glm::rotate(glm::mat4(1.f),glm::radians(r),target-position)*vec4(COORDINATE_SYSTEM_ORIENTATION,.0f);
+}
+
+
+// ----------------------------------------------------------------------------------------------------
+// Surround Cubed Camera
+
+// distict camera view matrix calculation attributes for cubed view
+struct CameraCubeViewTuple
+{
+	vec3 direction;
+	vec3 up;
+};
+
+// constant to form a full cube through full view matrix ensemble for each side
+static const CameraCubeViewTuple __cubecam_view_attribs[6] = {
+	{ vec3( 1, 0, 0),vec3( 0, 0, 1) },	// +X
+	{ vec3(-1, 0, 0),vec3( 0, 0, 1) },	// -X
+	{ vec3( 0,-1, 0),vec3( 0, 0, 1) },	// -Y
+	{ vec3( 0, 1, 0),vec3( 0, 0, 1) },	// +Y
+	{ vec3( 0, 0, 1),vec3( 0, 1, 0) },	// +Z
+	{ vec3( 0, 0,-1),vec3( 0,-1, 0) },	// -Z
+};
+
+/**
+ *	TODO
+ */
+CameraCube::CameraCube(vec3 pos,f32 f)
+	: position(pos),far(f)
+{
+	update();
+	project();
+}
+
+/**
+ *	TODO
+ */
+void CameraCube::update()
+{
+	for (u8 i=0;i<6;i++)
+		view[i] = glm::lookAt(position,__cubecam_view_attribs[i].direction,__cubecam_view_attribs[i].up);
+}
+
+/**
+ *	TODO
+ */
+void CameraCube::project()
+{
+	proj = glm::perspective(glm::radians(90.f),1.f,.1f,far);
+#ifdef VKBUILD
+	proj[1][1] *= -1;
+#endif
 }
 
 

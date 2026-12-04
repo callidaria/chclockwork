@@ -4,6 +4,7 @@
 
 class Lightmap
 {
+public:
 	static void irradiance_capture();
 };
 
