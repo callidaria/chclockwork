@@ -60,8 +60,11 @@
 // texture
 #ifndef STBI_INCLUDE_STB_IMAGE_H
 #define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
+#define STB_IMAGE_WRITE_STATIC
 #include "include/stb_image.h"
+#include "include/stb_image_write.h"
 #endif
 
 // geometry
@@ -623,9 +626,9 @@ class Camera3D
 {
 public:
 	Camera3D() {  }
-	Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,f32 w,f32 h,f32 ifov,f32 f);
-	Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,u32 w,u32 h,f32 f);
-	Camera3D(vec3 tgt,vec3 p,u32 w,u32 h,f32 f);
+	Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,f32 w,f32 h,f32 ifov,f32 f=10000.f);
+	Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,u32 w,u32 h,f32 f=10000.f);
+	Camera3D(vec3 tgt,vec3 p,u32 w,u32 h,f32 f=10000.f);
 	void update();
 	void force_position();
 	void project();
@@ -635,7 +638,6 @@ public:
 	void roll(f32 r);
 
 public:
-
 	// camera matrices
 	mat4 view;
 	mat4 proj;
@@ -654,8 +656,26 @@ public:
 	u32 height;
 
 private:
-
 	f32 m_Ratio;
+};
+
+
+class CameraCube
+{
+public:
+	CameraCube() {  }
+	CameraCube(vec3 pos,f32 f=10000.f);
+	void update();
+	void project();
+
+public:
+	// camera matrices
+	mat4 view[6];
+	mat4 proj;
+
+	// attributes
+	vec3 position;
+	f32 far;
 };
 
 

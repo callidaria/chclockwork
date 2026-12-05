@@ -1,0 +1,6 @@
+* TODO
+
+- cube scene capture
+- render to texture to image file
+- diffuse convolution & lighting component
+- specular convolution lod mapping & lighting component
