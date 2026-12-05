@@ -339,6 +339,7 @@ struct Cubemap
 	// cubemap source in-directory naming
 	static inline const char* COMPONENT_TEXTURE_NAMING[CUBEMAP_COMPONENT_CHANNEL_COUNT]
 			= { "posx.jpg","negx.jpg","posy.jpg","negy.jpg","posz.jpg","negz.jpg" };
+	// TODO .png does make more sense here right?
 };
 
 

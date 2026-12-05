@@ -57,6 +57,7 @@ private:
 	VkFramebuffer m_Framebuffer;
 	FrameDimensions* pm_FrameDimension;
 	VkRenderPassBeginInfo m_RPBeginInfo = {  };
+	FramebufferFeatures m_Features;
 	u8 m_ComponentCount = 0;
 	bool m_ResultBuffer = false;
 #else
@@ -77,9 +78,10 @@ public:
 	void memory_readback(const char* path);
 
 private:
-	void _extract_face(u8 i,const char* path);
+	void _extract_face(u8 i,size_t msize,const char* path,VkBuffer bfr,VkDeviceMemory mem);
 
 private:
+	u32 m_Width,m_Height;
 	Framebuffer m_Buffers[6];
 };
 

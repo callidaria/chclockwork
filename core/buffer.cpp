@@ -14,6 +14,7 @@
  */
 void Framebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat,s16 result_buffer)
 {
+	m_Features = feat;
 	m_ComponentCount = rp->formats.size()+rp->depth;
 	m_ResultBuffer = result_buffer>-1;
 
@@ -174,8 +175,10 @@ void Framebuffer::_create_render_pass(RenderPass* rp)
 		__AttachDesc[i].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 		__AttachDesc[i].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 		__AttachDesc[i].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		__AttachDesc[i].finalLayout
-				= (m_ResultBuffer) ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		if (m_ResultBuffer) __AttachDesc[i].finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		else if (m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK)
+			__AttachDesc[i].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+		else __AttachDesc[i].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 		// specify fragment output location
 		__AttachRef[i] = {  };
@@ -312,8 +315,11 @@ inline void Framebuffer::_define_colour_component(u8 i,VkFormat format,s16 rb)
 	}
 
 	// allocate image, view & vram
-	_generate_framebuffer_image(&attachment_images[i],pm_FrameDimension,format,
-								VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
+	_generate_framebuffer_image(
+			&attachment_images[i],pm_FrameDimension,format,
+			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT
+			|VK_IMAGE_USAGE_TRANSFER_SRC_BIT*(!!(m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK))
+		);
 	g_GPU.allocate_vram(m_AttachmentMemory[i],attachment_images[i]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[i],m_AttachmentMemory[i],0);
 	_generate_framebuffer_image_view(&components[i],attachment_images[i],format,VK_IMAGE_ASPECT_COLOR_BIT);
@@ -361,6 +367,9 @@ inline void Framebuffer::_define_depth_component(u8 depth_channel)
  */
 void Cubebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat)
 {
+	FrameDimensions* m_FrameDimensions = &g_Frame.fdims[res];
+	m_Width = m_FrameDimensions->extent.width;
+	m_Height = m_FrameDimensions->extent.height;
 	for (u8 i=0;i<6;i++)
 		m_Buffers[i].setup(res,rp,(FramebufferFeatures)(feat|(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0))));
 }
@@ -395,15 +404,47 @@ void Cubebuffer::stop(u8 i)
  */
 void Cubebuffer::memory_readback(const char* path)
 {
+	// setup staging buffer
+	VkBuffer __StagingBuffer;
+	VkDeviceMemory __StagingMemory;
+	size_t __MemoryRange = m_Width*m_Height*3;
+	g_GPU.generate_buffer(__StagingBuffer,__StagingMemory,__MemoryRange,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
+	// write faces
 	std::filesystem::path __OutDir(path);
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
-		_extract_face(i,(__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str());
+	{
+		_extract_face(i,__MemoryRange,(__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),
+					  __StagingBuffer,__StagingMemory);
+	}
 }
 
 /**
  *	TODO
  */
-void Cubebuffer::_extract_face(u8 i,const char* path)
+void Cubebuffer::_extract_face(u8 i,size_t msize,const char* path,VkBuffer bfr,VkDeviceMemory mem)
 {
-	// TODO
+	// copy to staging
+	VkBufferImageCopy __Region = {  };
+	__Region.bufferOffset = 0;
+	__Region.bufferRowLength = 0;
+	__Region.bufferImageHeight = 0;
+	__Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	__Region.imageSubresource.mipLevel = 0;
+	__Region.imageSubresource.baseArrayLayer = 0;
+	__Region.imageSubresource.layerCount = 1;
+	__Region.imageOffset = { 0,0,0 };
+	__Region.imageExtent = { m_Width,m_Height,1 };
+	vkCmdCopyImageToBuffer(g_GPU.acquire_graphical_command_buffer()->buffer,m_Buffers[i].attachment_images[0],
+						   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,bfr,1,&__Region);
+	g_GPU.expect_idle();
+
+	// map & write staging
+	void* p_Data;
+	vkMapMemory(g_GPU.gpu,mem,0,msize,0,&p_Data);
+	//for (u8 i=0;i<msize;i+=3) COMM_LOG("%u %u %u",((u8*)p_Data)[i],((u8*)p_Data)[i+1],((u8*)p_Data)[i+2]);
+	stbi_write_jpg(path,m_Width,m_Height,3,p_Data,100);
+	vkUnmapMemory(g_GPU.gpu,mem);
+	// what is faster? allocate more, then copy once or allocate less and overwrite for each face like now?
 }
