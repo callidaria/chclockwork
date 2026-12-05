@@ -78,6 +78,10 @@ enum RenderStage
 	RENDER_STAGE_SHADOW_PROJECTION,
 	RENDER_STAGE_FORWARD_DRAW,
 	RENDER_STAGE_GEOMETRY_PASS,
+
+	RENDER_STAGE_DYNAMICFB_LIMIT,
+
+	RENDER_STAGE_CUBEMAP_CAPTURE = RENDER_STAGE_DYNAMICFB_LIMIT,
 	RENDER_STAGE_RESULT_ASSEMBLY,  // result assembly needs to be last stage in enumeration
 	RENDER_STAGE_COUNT
 };
@@ -92,19 +96,19 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 
 	// shadow projection
 	{
-		.formats = vector<GPUBufferFormat> {  },
+		.formats = vector<GPUBufferFormat>{  },
 		.depth = true
 	},
 
 	// forward draw
 	{
-		.formats = vector<GPUBufferFormat> { GPU_BUFFER_FORMAT_RGB },
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGB },
 		.depth = true
 	},
 
 	// geometry pass
 	{
-		.formats = vector<GPUBufferFormat> {
+		.formats = vector<GPUBufferFormat>{
 			GPU_BUFFER_FORMAT_RGB,
 			GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,
 			GPU_BUFFER_FORMAT_RGB
@@ -112,9 +116,15 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 		.depth = true
 	},
 
+	// cubemap capture
+	{
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGB },
+		.depth = false
+	},
+
 	// result assembly
 	{
-		.formats = vector<GPUBufferFormat> { GPU_BUFFER_FORMAT_SRGB },  // FIXME for device rgb fallback
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_SRGB },  // FIXME for device rgb fallback
 		.depth = true
 	},
 };
@@ -545,6 +555,7 @@ public:
 	// lighting
 	SunLight* add_sunlight(vec3 position,vec3 colour,f32 intensity,bool shadow_source=false);
 	PointLight* add_pointlight(vec3 position,vec3 colour,f32 intensity,f32 constant,f32 linear,f32 quadratic);
+	void capture_irradiance_map(vec3 position);
 
 	// animation
 	void animate(AnimatedMesh* mesh);
@@ -571,7 +582,8 @@ private:
 
 	// targets
 	vector<Framebuffer> m_ResultBuffers;
-	Framebuffer m_Framebuffers[RENDER_STAGE_COUNT-1];
+	Framebuffer m_Framebuffers[RENDER_STAGE_DYNAMICFB_LIMIT];
+	Cubebuffer m_Cubebuffer;
 
 	// textures
 	GPUPixelBuffer m_GPUSpriteTextures;

@@ -1121,6 +1121,7 @@ Renderer::Renderer()
 													 &RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]);
 	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(TARGET_RESOLUTION_SHADOWPROJ,
 														 &RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]);
+	m_Cubebuffer.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE]);
 
 	// setup default pipelines
 	m_SpritePipeline = register_pipeline(
@@ -1293,7 +1294,8 @@ void Renderer::vanish()
 
 	// clean framebuffers
 	for (Framebuffer& p_ResultBuffer : m_ResultBuffers) p_ResultBuffer.vanish();
-	for (u8 i=0;i<RENDER_STAGE_COUNT-1;i++) m_Framebuffers[i].vanish();
+	for (u8 i=0;i<RENDER_STAGE_DYNAMICFB_LIMIT;i++) m_Framebuffers[i].vanish();
+	m_Cubebuffer.vanish();
 	for (u8 i=0;i<RENDER_STAGE_COUNT;i++) g_GPU.free(RENDER_STAGES[i].render_pass);
 
 	// clear pixel buffers
@@ -1752,6 +1754,46 @@ PointLight* Renderer::add_pointlight(vec3 position,vec3 colour,f32 intensity,f32
 		.quadratic = quadratic
 	};
 	return &m_UBufferMem.lighting.pointlights[m_UBufferMem.lighting.pointlights_active++];
+}
+
+/**
+ *	TODO
+ */
+void Renderer::capture_irradiance_map(vec3 position)
+{
+	COMM_AWT("preprocessing lightmaps");
+	CameraCube __Camera = CameraCube(position);
+
+	// force result & flip early
+	g_Frame.update();
+	g_Frame.clear();
+
+	// update characteristics
+	_gpu_upload();
+	_update_uniforms();
+	// FIXME this does not have to update everything, only forward is captured
+
+	// forward capture
+	g_GPU.expect_idle();
+	for (u8 i=0;i<6;i++)
+	{
+		m_Cubebuffer.record(i);
+		_update_geometry(m_GeometryBatches,m_ParticleBatches);
+		m_Cubebuffer.stop(i);
+	}
+
+	// exfiltrate buffer image
+	// TODO
+
+	// force immediate execution
+	g_Frame.update();
+	g_GPU.expect_idle();
+	g_Frame.clear();
+
+	// write buffer image to memory
+	// TODO
+
+	COMM_CNF();
 }
 
 /**
