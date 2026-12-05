@@ -2,6 +2,9 @@
 #define SCRIPT_LIGHTMAP_HEADER
 
 
+#include "../../core/renderer.h"
+
+
 class Lightmap
 {
 public:

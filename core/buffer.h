@@ -21,7 +21,7 @@ class Framebuffer
 {
 public:
 	Framebuffer() {  }
-	void setup(TargetResolution res,RenderPass* rp,s16 result_buffer=-1);
+	void setup(TargetResolution res,RenderPass* rp,bool skip_rpgen=false,s16 result_buffer=-1);
 	static void setup_result(RenderPass* rp,vector<Framebuffer>& fbs);
 	void vanish();
 
@@ -33,7 +33,7 @@ public:
 
 private:
 	void _create_render_pass(RenderPass* rp);
-	void _define_colour_component(u8 i,s16 rb);
+	void _define_colour_component(u8 i,VkFormat format,s16 rb);
 	void _define_depth_component(u8 depth_channel);
 
 public:
@@ -44,7 +44,6 @@ private:
 #ifdef VKBUILD
 	// component attributes
 	vector<VkDeviceMemory> m_AttachmentMemory;
-	vector<VkAttachmentDescription> m_AttachDesc;
 	vector<VkClearValue> m_ClearValues;
 	VkFramebuffer m_Framebuffer;
 	FrameDimensions* pm_FrameDimension;
@@ -54,6 +53,21 @@ private:
 #else
 	u32 m_Buffer;
 #endif
+};
+
+
+// this will utilize multiple framebuffers to project a scene to a surrounding cube
+class Cubebuffer
+{
+public:
+	Cubebuffer() {  }
+	void setup(TargetResolution res,RenderPass* rp);
+	void vanish();
+	void record(u8 i);
+	void stop(u8 i);
+
+private:
+	Framebuffer m_Buffers[6];
 };
 
 
