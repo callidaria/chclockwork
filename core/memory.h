@@ -307,9 +307,6 @@ struct GPUPixelBuffer
 };
 
 
-#endif
-
-
 // ----------------------------------------------------------------------------------------------------
 // Cubemap
 
@@ -337,4 +334,12 @@ struct Cubemap
 	// data
 	Texture cubemap;
 	TextureData* data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT);
+
+	// global
+	// cubemap source in-directory naming
+	static inline const char* COMPONENT_TEXTURE_NAMING[CUBEMAP_COMPONENT_CHANNEL_COUNT]
+			= { "posx.jpg","negx.jpg","posy.jpg","negy.jpg","posz.jpg","negz.jpg" };
 };
+
+
+#endif

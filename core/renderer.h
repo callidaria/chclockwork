@@ -119,7 +119,7 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 	// cubemap capture
 	{
 		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGB },
-		.depth = false
+		.depth = true
 	},
 
 	// result assembly

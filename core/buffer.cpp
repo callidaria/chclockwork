@@ -12,7 +12,7 @@
  *	\param result_buffer: (default -1) >-1 if render pass has result defined and attaches frame
  *			indexed by this variable
  */
-void Framebuffer::setup(TargetResolution res,RenderPass* rp,bool skip_rpgen,s16 result_buffer)
+void Framebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat,s16 result_buffer)
 {
 	m_ComponentCount = rp->formats.size()+rp->depth;
 	m_ResultBuffer = result_buffer>-1;
@@ -23,9 +23,8 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp,bool skip_rpgen,s16 
 	m_AttachmentMemory.resize(m_ComponentCount);
 
 	// setup render pass components for buffer result channels & store attributes
-	// only generates render pass if not a result buffer (rb = -1) or the first result instance (rb = 0)
 #ifdef VKBUILD
-	if (!skip_rpgen) _create_render_pass(rp);
+	if (!(feat&FRAMEBUFFER_FEATURE_SKIP_RPGEN)) _create_render_pass(rp);
 	pm_FrameDimension = &g_Frame.fdims[res];
 
 	// component definitions & combination into final framebuffer
@@ -77,7 +76,8 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp,bool skip_rpgen,s16 
 void Framebuffer::setup_result(RenderPass* rp,vector<Framebuffer>& fbs)
 {
 	fbs.resize(g_Frame.result_image_views.size());
-	for (u8 i=0;i<g_Frame.result_image_views.size();i++) fbs[i].setup(TARGET_RESOLUTION_RESULT,rp,i>0,i);
+	for (u8 i=0;i<g_Frame.result_image_views.size();i++)
+		fbs[i].setup(TARGET_RESOLUTION_RESULT,rp,(FramebufferFeatures)(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0)),i);
 }
 
 /**
@@ -359,10 +359,10 @@ inline void Framebuffer::_define_depth_component(u8 depth_channel)
 /**
  *	TODO
  */
-void Cubebuffer::setup(TargetResolution res,RenderPass* rp)
+void Cubebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat)
 {
 	for (u8 i=0;i<6;i++)
-		m_Buffers[i].setup(res,rp,i>0);
+		m_Buffers[i].setup(res,rp,(FramebufferFeatures)(feat|(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0))));
 }
 
 /**
@@ -388,4 +388,22 @@ void Cubebuffer::record(u8 i)
 void Cubebuffer::stop(u8 i)
 {
 	m_Buffers[i].stop();
+}
+
+/**
+ *	TODO
+ */
+void Cubebuffer::memory_readback(const char* path)
+{
+	std::filesystem::path __OutDir(path);
+	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
+		_extract_face(i,(__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str());
+}
+
+/**
+ *	TODO
+ */
+void Cubebuffer::_extract_face(u8 i,const char* path)
+{
+	// TODO
 }

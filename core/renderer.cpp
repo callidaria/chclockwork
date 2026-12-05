@@ -1121,7 +1121,9 @@ Renderer::Renderer()
 													 &RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]);
 	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(TARGET_RESOLUTION_SHADOWPROJ,
 														 &RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]);
-	m_Cubebuffer.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE]);
+	m_Cubebuffer.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE],
+					   FRAMEBUFFER_FEATURE_BUFFER_READBACK);
+	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture
 
 	// setup default pipelines
 	m_SpritePipeline = register_pipeline(
@@ -1783,15 +1785,12 @@ void Renderer::capture_irradiance_map(vec3 position)
 	}
 
 	// exfiltrate buffer image
-	// TODO
+	m_Cubebuffer.memory_readback("./res/ibl/russia/");
 
 	// force immediate execution
 	g_Frame.update();
 	g_GPU.expect_idle();
 	g_Frame.clear();
-
-	// write buffer image to memory
-	// TODO
 
 	COMM_CNF();
 }

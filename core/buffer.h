@@ -1,11 +1,19 @@
 #ifndef CORE_BUFFER_HEADER
 #define CORE_BUFFER_HEADER
 
-#include "blitter.h"
+#include "memory.h"
 
 
 // ----------------------------------------------------------------------------------------------------
 // Rendertarget
+
+// settings for framebuffer creation
+enum FramebufferFeatures : u8
+{
+	FRAMEBUFFER_FEATURE_STANDARD,
+	FRAMEBUFFER_FEATURE_SKIP_RPGEN = 1,
+	FRAMEBUFFER_FEATURE_BUFFER_READBACK = 1<<1,
+};
 
 // format tuple, important information for render pass creation
 // usage: drop this as a new render stage in renderer, predefine formats & depth. then pass it in fb setup. done.
@@ -21,7 +29,8 @@ class Framebuffer
 {
 public:
 	Framebuffer() {  }
-	void setup(TargetResolution res,RenderPass* rp,bool skip_rpgen=false,s16 result_buffer=-1);
+	void setup(TargetResolution res,RenderPass* rp,
+			   FramebufferFeatures feat=FRAMEBUFFER_FEATURE_STANDARD,s16 result_buffer=-1);
 	static void setup_result(RenderPass* rp,vector<Framebuffer>& fbs);
 	void vanish();
 
@@ -61,10 +70,14 @@ class Cubebuffer
 {
 public:
 	Cubebuffer() {  }
-	void setup(TargetResolution res,RenderPass* rp);
+	void setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat=FRAMEBUFFER_FEATURE_STANDARD);
 	void vanish();
 	void record(u8 i);
 	void stop(u8 i);
+	void memory_readback(const char* path);
+
+private:
+	void _extract_face(u8 i,const char* path);
 
 private:
 	Framebuffer m_Buffers[6];
