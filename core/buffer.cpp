@@ -435,15 +435,29 @@ void Cubebuffer::memory_readback()
  */
 void Cubebuffer::write_capture(const char* path)
 {
+	// iterate cube capture faces
 	std::filesystem::path __OutDir(path);
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
 	{
-		void* p_Data;
-		vkMapMemory(g_GPU.gpu,m_StagingMemory,i*m_MemSize,m_MemSize,0,&p_Data);
+		// acquire data location
+		u8* p_Data;
+		vkMapMemory(g_GPU.gpu,m_StagingMemory,i*m_MemSize,m_MemSize,0,(void**)&p_Data);
+
+		// convert gpu result bgra colour format into rgba for texture write
+		for (size_t j=0;j<m_MemSize;j+=CAPTURE_CHANNELS)
+		{
+			u8 __B = p_Data[j];
+			p_Data[j] = p_Data[j+2];
+			p_Data[j+2] = __B;
+		}
+
+		// write & move on
 		stbi_write_jpg((__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),
-					   m_Width,m_Height,CAPTURE_CHANNELS,p_Data,100);
+					   m_Width,m_Height,CAPTURE_CHANNELS,(void*)p_Data,100);
 		vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
 	}
+
+	// cleanup
 	g_GPU.free(m_StagingBuffer);
 	g_GPU.free(m_StagingMemory);
 }
