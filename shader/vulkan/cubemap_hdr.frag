@@ -15,7 +15,6 @@ vec2 acquire_uv_coordinate(vec3 pos);
 void main()
 {
 	result_colour = vec4(texture(stcm,acquire_uv_coordinate(normalize(Position))).rgb,1.);
-	result_colour = vec4(0,1,0,1);
 }
 
 vec2 acquire_uv_coordinate(vec3 pos)

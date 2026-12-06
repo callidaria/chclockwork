@@ -414,7 +414,7 @@ void Cubebuffer::memory_readback()
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
 	{
 		VkBufferImageCopy __Region = {  };
-		__Region.bufferOffset = 0;
+		__Region.bufferOffset = m_MemSize*i;
 		__Region.bufferRowLength = 0;
 		__Region.bufferImageHeight = 0;
 		__Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -446,17 +446,4 @@ void Cubebuffer::write_capture(const char* path)
 	}
 	g_GPU.free(m_StagingBuffer);
 	g_GPU.free(m_StagingMemory);
-}
-
-/**
- *	TODO
- */
-void Cubebuffer::_extract_face(u8 i,size_t msize,const char* path,VkBuffer bfr,VkDeviceMemory mem)
-{
-	void* p_Data;
-	vkMapMemory(g_GPU.gpu,mem,0,msize,0,&p_Data);
-	//for (u8 i=0;i<msize;i+=3) COMM_LOG("%u %u %u",((u8*)p_Data)[i],((u8*)p_Data)[i+1],((u8*)p_Data)[i+2]);
-	stbi_write_jpg(path,m_Width,m_Height,CAPTURE_CHANNELS,p_Data,100);
-	vkUnmapMemory(g_GPU.gpu,mem);
-	// what is faster? allocate more, then copy once or allocate less and overwrite for each face like now?
 }

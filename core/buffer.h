@@ -79,9 +79,6 @@ public:
 	void write_capture(const char* path);
 
 private:
-	void _extract_face(u8 i,size_t msize,const char* path,VkBuffer bfr,VkDeviceMemory mem);
-
-private:
 	u32 m_Width,m_Height;
 	size_t m_MemSize;
 	Framebuffer m_Buffers[6];

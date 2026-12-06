@@ -25,11 +25,14 @@ void Lightmap::irradiance_capture()
 	Texture::load(&__Cubemap,__Source,TEXTURE_FORMAT_RGBu11,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&__TupleQueue);
 	TextureDataTuple& p_Tuple = __TupleQueue.tqueue.front();
 	p_Tuple.gpu_upload();
-	__CubemapBox->ubo.attach_texture(0,p_Tuple.texture);
+	//__CubemapBox->ubo.attach_texture(0,p_Tuple.texture);
+	__CubemapBox->ubo.dsets[1].link_result(0,p_Tuple.texture);
 
 	// cube capture
 	g_Renderer.capture_irradiance_map(vec3(0));
+	// TODO also specify output destination for capture reuse
 
 	// cleanup
-	__Cubemap.vanish();
+	//__Cubemap.vanish();
+	// TODO unload the batch as well
 }
