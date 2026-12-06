@@ -1785,12 +1785,15 @@ void Renderer::capture_irradiance_map(vec3 position)
 	}
 
 	// exfiltrate buffer image
-	m_Cubebuffer.memory_readback("./res/ibl/russia/");
+	m_Cubebuffer.memory_readback();
 
 	// force immediate execution
 	g_Frame.update();
 	g_GPU.expect_idle();
 	g_Frame.clear();
+
+	// write buffer image
+	m_Cubebuffer.write_capture("./res/ibl/bake/russia/");
 
 	COMM_CNF();
 }

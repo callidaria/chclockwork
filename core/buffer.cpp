@@ -402,22 +402,50 @@ void Cubebuffer::stop(u8 i)
 /**
  *	TODO
  */
-void Cubebuffer::memory_readback(const char* path)
+void Cubebuffer::memory_readback()
 {
 	// setup staging buffer
-	VkBuffer __StagingBuffer;
-	VkDeviceMemory __StagingMemory;
-	size_t __MemoryRange = m_Width*m_Height*3;
-	g_GPU.generate_buffer(__StagingBuffer,__StagingMemory,__MemoryRange,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+	m_MemSize = m_Width*m_Height*CAPTURE_CHANNELS;
+	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,
+						  m_MemSize*CUBEMAP_COMPONENT_CHANNEL_COUNT,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
 	// write faces
+	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
+	{
+		VkBufferImageCopy __Region = {  };
+		__Region.bufferOffset = 0;
+		__Region.bufferRowLength = 0;
+		__Region.bufferImageHeight = 0;
+		__Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		__Region.imageSubresource.mipLevel = 0;
+		__Region.imageSubresource.baseArrayLayer = 0;
+		__Region.imageSubresource.layerCount = 1;
+		__Region.imageOffset = { 0,0,0 };
+		__Region.imageExtent = { m_Width,m_Height,1 };
+		vkCmdCopyImageToBuffer(
+				g_GPU.acquire_graphical_command_buffer()->buffer,m_Buffers[i].attachment_images[0],
+				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,m_StagingBuffer,1,&__Region
+			);
+	}
+}
+
+/**
+ *	TODO
+ */
+void Cubebuffer::write_capture(const char* path)
+{
 	std::filesystem::path __OutDir(path);
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
 	{
-		_extract_face(i,__MemoryRange,(__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),
-					  __StagingBuffer,__StagingMemory);
+		void* p_Data;
+		vkMapMemory(g_GPU.gpu,m_StagingMemory,i*m_MemSize,m_MemSize,0,&p_Data);
+		stbi_write_jpg((__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),
+					   m_Width,m_Height,CAPTURE_CHANNELS,p_Data,100);
+		vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
 	}
+	g_GPU.free(m_StagingBuffer);
+	g_GPU.free(m_StagingMemory);
 }
 
 /**
@@ -425,26 +453,10 @@ void Cubebuffer::memory_readback(const char* path)
  */
 void Cubebuffer::_extract_face(u8 i,size_t msize,const char* path,VkBuffer bfr,VkDeviceMemory mem)
 {
-	// copy to staging
-	VkBufferImageCopy __Region = {  };
-	__Region.bufferOffset = 0;
-	__Region.bufferRowLength = 0;
-	__Region.bufferImageHeight = 0;
-	__Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	__Region.imageSubresource.mipLevel = 0;
-	__Region.imageSubresource.baseArrayLayer = 0;
-	__Region.imageSubresource.layerCount = 1;
-	__Region.imageOffset = { 0,0,0 };
-	__Region.imageExtent = { m_Width,m_Height,1 };
-	vkCmdCopyImageToBuffer(g_GPU.acquire_graphical_command_buffer()->buffer,m_Buffers[i].attachment_images[0],
-						   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,bfr,1,&__Region);
-	g_GPU.expect_idle();
-
-	// map & write staging
 	void* p_Data;
 	vkMapMemory(g_GPU.gpu,mem,0,msize,0,&p_Data);
 	//for (u8 i=0;i<msize;i+=3) COMM_LOG("%u %u %u",((u8*)p_Data)[i],((u8*)p_Data)[i+1],((u8*)p_Data)[i+2]);
-	stbi_write_jpg(path,m_Width,m_Height,3,p_Data,100);
+	stbi_write_jpg(path,m_Width,m_Height,CAPTURE_CHANNELS,p_Data,100);
 	vkUnmapMemory(g_GPU.gpu,mem);
 	// what is faster? allocate more, then copy once or allocate less and overwrite for each face like now?
 }

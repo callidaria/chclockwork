@@ -75,14 +75,19 @@ public:
 	void vanish();
 	void record(u8 i);
 	void stop(u8 i);
-	void memory_readback(const char* path);
+	void memory_readback();
+	void write_capture(const char* path);
 
 private:
 	void _extract_face(u8 i,size_t msize,const char* path,VkBuffer bfr,VkDeviceMemory mem);
 
 private:
 	u32 m_Width,m_Height;
+	size_t m_MemSize;
 	Framebuffer m_Buffers[6];
+	VkBuffer m_StagingBuffer;
+	VkDeviceMemory m_StagingMemory;
+	const u8 CAPTURE_CHANNELS = 4;
 };
 
 

@@ -102,23 +102,23 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 
 	// forward draw
 	{
-		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGB },
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },
 		.depth = true
 	},
 
 	// geometry pass
 	{
 		.formats = vector<GPUBufferFormat>{
-			GPU_BUFFER_FORMAT_RGB,
+			GPU_BUFFER_FORMAT_RGBA,
 			GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,
-			GPU_BUFFER_FORMAT_RGB
+			GPU_BUFFER_FORMAT_RGBA
 		},
 		.depth = true
 	},
 
 	// cubemap capture
 	{
-		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGB },
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },
 		.depth = true
 	},
 
