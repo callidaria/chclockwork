@@ -1250,6 +1250,12 @@ inline void _update_geometry(list<GeometryBatch>& gb,list<ParticleBatch>& pb)
  */
 void Renderer::update()
 {
+	// camera update
+	m_UBufferMem.otrafo.view = g_Camera.view;
+	m_UBufferMem.otrafo.proj = g_Camera.proj;
+	m_UBufferMem.camera.position = g_Camera.position;
+	// TODO dont copy over like this
+
 	_gpu_upload();
 	_update_uniforms();
 
@@ -1772,16 +1778,20 @@ void Renderer::capture_irradiance_map(vec3 position)
 
 	// update characteristics
 	_gpu_upload();
-	_update_uniforms();
 	// FIXME this does not have to update everything, only forward is captured
 
 	// forward capture
-	g_GPU.expect_idle();
+	m_UBufferMem.otrafo.proj = __Camera.proj;
+	m_UBufferMem.camera.position = __Camera.position;
 	for (u8 i=0;i<6;i++)
 	{
+		m_UBufferMem.otrafo.view = __Camera.view[i];
+		_update_uniforms();
 		m_Cubebuffer.record(i);
 		_update_geometry(m_GeometryBatches,m_ParticleBatches);
 		m_Cubebuffer.stop(i);
+		g_Frame.update();
+		g_Frame.clear();
 	}
 
 	// exfiltrate buffer image
@@ -1864,12 +1874,6 @@ void Renderer::_update_target()
  */
 void Renderer::_update_uniforms()
 {
-	// camera update
-	m_UBufferMem.otrafo.view = g_Camera.view;
-	m_UBufferMem.otrafo.proj = g_Camera.proj;
-	m_UBufferMem.camera.position = g_Camera.position;
-	// TODO dont copy over like this
-
 	// update global set
 	g_UniformBuffer.write(&m_UBufferMem,sizeof(UniformBufferMemory),m_GlobalSetOffset);
 	m_GlobalDescriptorSet.update_frame();
