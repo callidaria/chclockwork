@@ -121,11 +121,30 @@ struct GPU
 	void free(VkSemaphore res);
 	void free(VkFence res);
 
+	// vulkan object tracking in debug mode
+#ifdef DEBUG
+	void objname(VkSemaphore obj,const char* name);
+	void objname(VkFence obj,const char* name);
+	void objname(VkDeviceMemory obj,const char* name);
+	void objname(VkBuffer obj,const char* name);
+	void objname(VkImage obj,const char* name);
+	void objname(VkImageView obj,const char* name);
+	void objname(VkRenderPass obj,const char* name);
+	void objname(VkPipeline obj,const char* name);
+	void objname(VkDescriptorSetLayout obj,const char* name);
+	void objname(VkSampler obj,const char* name);
+	void objname(VkDescriptorSet obj,const char* name);
+	void objname(VkFramebuffer obj,const char* name);
+#endif
+
 	// state
 	void expect_idle();
 	void stop();
 
 	// data
+	// extension functions
+	inline static PFN_vkSetDebugUtilsObjectNameEXT pfn_vkSetDebugUtilsObjectNameEXT = nullptr;
+
 	// device
 	GPUDevice* device_info;
 	VkDevice gpu;

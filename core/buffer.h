@@ -29,7 +29,7 @@ class Framebuffer
 {
 public:
 	Framebuffer() {  }
-	void setup(TargetResolution res,RenderPass* rp,
+	void setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(string,gdname),
 			   FramebufferFeatures feat=FRAMEBUFFER_FEATURE_STANDARD,s16 result_buffer=-1);
 	static void setup_result(RenderPass* rp,vector<Framebuffer>& fbs);
 	void vanish();

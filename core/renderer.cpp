@@ -1116,11 +1116,14 @@ Renderer::Renderer()
 	// rendertargets
 	Framebuffer::setup_result(&RENDER_STAGES[RENDER_STAGE_RESULT_ASSEMBLY],m_ResultBuffers);
 	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].setup(TARGET_RESOLUTION_FULLSCREEN,
-													&RENDER_STAGES[RENDER_STAGE_FORWARD_DRAW]);
+													&RENDER_STAGES[RENDER_STAGE_FORWARD_DRAW]
+													DEBUG_PARAMETER("forward draw"));
 	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].setup(TARGET_RESOLUTION_FULLSCREEN,
-													 &RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]);
+													 &RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]
+													 DEBUG_PARAMETER("geometry pass"));
 	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(TARGET_RESOLUTION_SHADOWPROJ,
-														 &RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]);
+														 &RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]
+														 DEBUG_PARAMETER("shadow projection"));
 	m_Cubebuffer.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE],
 					   FRAMEBUFFER_FEATURE_BUFFER_READBACK);
 	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture
@@ -1301,9 +1304,9 @@ void Renderer::vanish()
 	for (GeometryBatch& p_Batch : m_DeferredGeometryBatches) p_Batch.vanish();
 
 	// clean framebuffers
+	m_Cubebuffer.vanish();
 	for (Framebuffer& p_ResultBuffer : m_ResultBuffers) p_ResultBuffer.vanish();
 	for (u8 i=0;i<RENDER_STAGE_DYNAMICFB_LIMIT;i++) m_Framebuffers[i].vanish();
-	m_Cubebuffer.vanish();
 	for (u8 i=0;i<RENDER_STAGE_COUNT;i++) g_GPU.free(RENDER_STAGES[i].render_pass);
 
 	// clear pixel buffers

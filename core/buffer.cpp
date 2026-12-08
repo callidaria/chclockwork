@@ -12,7 +12,8 @@
  *	\param result_buffer: (default -1) >-1 if render pass has result defined and attaches frame
  *			indexed by this variable
  */
-void Framebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat,s16 result_buffer)
+void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(string,gdname),
+						FramebufferFeatures feat,s16 result_buffer)
 {
 	m_Features = feat;
 	m_ComponentCount = rp->formats.size()+rp->depth;
@@ -27,9 +28,11 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures 
 #ifdef VKBUILD
 	if (!(feat&FRAMEBUFFER_FEATURE_SKIP_RPGEN)) _create_render_pass(rp);
 	pm_FrameDimension = &g_Frame.fdims[res];
+	GPU_NAME(rp->render_pass,gdname+" render pass");
 
 	// component definitions & combination into final framebuffer
-	for (u8 i=0;i<rp->formats.size();i++) _define_colour_component(i,g_GPU.formats[rp->formats[i]],result_buffer);
+	for (u8 i=0;i<rp->formats.size();i++)
+		_define_colour_component(i,g_GPU.formats[rp->formats[i]],result_buffer);
 	if (rp->depth) _define_depth_component(rp->formats.size());
 
 	// create framebuffer
@@ -43,6 +46,7 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures 
 	__FramebufferInfo.pAttachments = &components[0];
 	VkResult __Result = vkCreateFramebuffer(g_GPU.gpu,&__FramebufferInfo,nullptr,&m_Framebuffer);
 	COMM_ERR_COND(__Result!=VK_SUCCESS,"could not create framebuffer");
+	GPU_NAME(m_Framebuffer,gdname+" framebuffer");
 
 	// populate clear values
 	m_ClearValues = vector<VkClearValue>(components.size(),g_Frame.clear_colour[CLEAR_COLOUR_FRAME]);
@@ -78,7 +82,10 @@ void Framebuffer::setup_result(RenderPass* rp,vector<Framebuffer>& fbs)
 {
 	fbs.resize(g_Frame.result_image_views.size());
 	for (u8 i=0;i<g_Frame.result_image_views.size();i++)
-		fbs[i].setup(TARGET_RESOLUTION_RESULT,rp,(FramebufferFeatures)(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0)),i);
+	{
+		fbs[i].setup(TARGET_RESOLUTION_RESULT,rp DEBUG_PARAMETER((string)"result rendertarget "+i),
+					 (FramebufferFeatures)(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0)),i);
+	}
 }
 
 /**
@@ -371,7 +378,10 @@ void Cubebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures f
 	m_Width = m_FrameDimensions->extent.width;
 	m_Height = m_FrameDimensions->extent.height;
 	for (u8 i=0;i<6;i++)
-		m_Buffers[i].setup(res,rp,(FramebufferFeatures)(feat|(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0))));
+	{
+		m_Buffers[i].setup(res,rp DEBUG_PARAMETER("cubemap capture buffer face "+i),
+						   (FramebufferFeatures)(feat|(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0))));
+	}
 }
 
 /**
@@ -409,6 +419,8 @@ void Cubebuffer::memory_readback()
 	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,
 						  m_MemSize*CUBEMAP_COMPONENT_CHANNEL_COUNT,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+	GPU_NAME(m_StagingBuffer,"cubemap capture staging buffer");
+	GPU_NAME(m_StagingMemory,"cubemap capture staging memory");
 
 	// write faces
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
