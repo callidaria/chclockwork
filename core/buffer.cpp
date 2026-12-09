@@ -32,8 +32,29 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 
 	// component definitions & combination into final framebuffer
 	for (u8 i=0;i<rp->formats.size();i++)
+	{
 		_define_colour_component(i,g_GPU.formats[rp->formats[i]],result_buffer);
-	if (rp->depth) _define_depth_component(rp->formats.size());
+#ifdef DEBUG
+		if (result_buffer>-1) continue;
+		GPU_NAME(attachment_images[i],gdname+" attachment image "+std::to_string(i));
+		GPU_NAME(components[i],gdname+" attachment image view "+std::to_string(i));
+		GPU_NAME(m_AttachmentMemory[i],gdname+" attachment memory "+std::to_string(i));
+#endif
+	}
+
+	// depth component if applicable
+	if (rp->depth)
+	{
+		_define_depth_component(rp->formats.size());
+#ifdef DEBUG
+		if (result_buffer==-1)
+		{
+			GPU_NAME(attachment_images[rp->formats.size()],gdname+" depth image");
+			GPU_NAME(components[rp->formats.size()],gdname+" depth image view");
+			GPU_NAME(m_AttachmentMemory[rp->formats.size()],gdname+" depth memory");
+		}
+#endif
+	}
 
 	// create framebuffer
 	VkFramebufferCreateInfo __FramebufferInfo = {  };
@@ -83,7 +104,8 @@ void Framebuffer::setup_result(RenderPass* rp,vector<Framebuffer>& fbs)
 	fbs.resize(g_Frame.result_image_views.size());
 	for (u8 i=0;i<g_Frame.result_image_views.size();i++)
 	{
-		fbs[i].setup(TARGET_RESOLUTION_RESULT,rp DEBUG_PARAMETER((string)"result rendertarget "+i),
+		fbs[i].setup(TARGET_RESOLUTION_RESULT,rp
+					 DEBUG_PARAMETER((string)"result rendertarget "+std::to_string(i)),
 					 (FramebufferFeatures)(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0)),i);
 	}
 }
@@ -379,7 +401,7 @@ void Cubebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures f
 	m_Height = m_FrameDimensions->extent.height;
 	for (u8 i=0;i<6;i++)
 	{
-		m_Buffers[i].setup(res,rp DEBUG_PARAMETER("cubemap capture buffer face "+i),
+		m_Buffers[i].setup(res,rp DEBUG_PARAMETER("cubemap capture buffer face "+std::to_string(i)),
 						   (FramebufferFeatures)(feat|(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0))));
 	}
 }

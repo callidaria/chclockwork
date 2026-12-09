@@ -1788,11 +1788,22 @@ void Renderer::capture_irradiance_map(vec3 position)
 	m_UBufferMem.camera.position = __Camera.position;
 	for (u8 i=0;i<6;i++)
 	{
+		// face projection setup
 		m_UBufferMem.otrafo.view = __Camera.view[i];
 		_update_uniforms();
+
+		// record forward batches
 		m_Cubebuffer.record(i);
 		_update_geometry(m_GeometryBatches,m_ParticleBatches);
 		m_Cubebuffer.stop(i);
+
+		// calculate diffuse result
+		// TODO
+
+		// calculate specular result
+		// TODO
+
+		// finish face projection process
 		g_Frame.update();
 		g_Frame.clear();
 	}

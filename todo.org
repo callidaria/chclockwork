@@ -1,6 +1,8 @@
 * TODO
 
+- actually print naming in gpu error logging output or remove it entirely
 - cube scene capture
 - render to texture to image file
+- write capture result, even when parent directory is not present
 - diffuse convolution & lighting component
 - specular convolution lod mapping & lighting component

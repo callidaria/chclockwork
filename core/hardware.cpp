@@ -80,6 +80,8 @@ void GPUDevice::select()
 #ifdef DEBUG
 	GPU::pfn_vkSetDebugUtilsObjectNameEXT
 			= (PFN_vkSetDebugUtilsObjectNameEXT)vkGetDeviceProcAddr(g_GPU.gpu,"vkSetDebugUtilsObjectNameEXT");
+	COMM_LOG_COND(GPU::pfn_vkSetDebugUtilsObjectNameEXT!=nullptr,"successfully loaded gpu debug object naming")
+	COMM_ERR_FALLBACK("could not load debug object naming, debug feature not supported");
 #endif
 
 	// execute setup swap for startup cmd buffer availability
@@ -605,7 +607,6 @@ void GPU::stop()
  */
 inline void _name_device_object(VkObjectType type,u64 handle,const char* name)
 {
-	COMM_LOG("%s",name);
 	VkDebugUtilsObjectNameInfoEXT __NameInfo = {  };
 	__NameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
 	__NameInfo.objectType = type;
