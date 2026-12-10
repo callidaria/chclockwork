@@ -618,6 +618,10 @@ private:
 	lptr<ShaderPipeline> m_GeometryPassPipeline;
 	lptr<ShaderPipeline> m_ShadowPassPipeline;
 	list<ShaderPipeline> m_ShaderPipelines;
+#ifdef DEBUG
+	lptr<ShaderPipeline> m_IBLDiffusePipeline;
+	lptr<ShaderPipeline> m_IBLSpecularPipeline;
+#endif
 
 	// batches
 	list<GeometryBatch> m_GeometryBatches;

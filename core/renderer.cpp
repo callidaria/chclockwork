@@ -1148,6 +1148,18 @@ Renderer::Renderer()
 			TARGET_RESOLUTION_SHADOWPROJ,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED
 		);
 
+	// setup development preprocessing pipelines
+#ifdef DEBUG
+	m_IBLDiffusePipeline = register_pipeline(
+			"./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/ibldiff.frag",
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_CUBEMAP_CAPTURE,SPF_DEFAULT
+		);
+	m_IBLSpecularPipeline = register_pipeline(
+			"./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/iblspec.frag",
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_CUBEMAP_CAPTURE,SPF_DEFAULT
+		);
+#endif
+
 	// upload 2D coordinate system
 	m_UBufferMem.strafo.view = g_CoordinateSystem.view;
 	m_UBufferMem.strafo.proj = g_CoordinateSystem.proj;
@@ -1798,6 +1810,7 @@ void Renderer::capture_irradiance_map(vec3 position)
 		m_Cubebuffer.stop(i);
 
 		// calculate diffuse result
+		//m_TargetVertexArray.bind();
 		// TODO
 
 		// calculate specular result
