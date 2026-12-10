@@ -1831,6 +1831,7 @@ void Renderer::capture_irradiance_map(vec3 position)
 
 	// write buffer image
 	m_Cubebuffer.write_capture("./res/ibl/bake/russia/");
+	m_Cubebuffer.vanish();
 
 	COMM_CNF();
 }

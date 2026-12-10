@@ -238,6 +238,7 @@ static inline void produce_timestamp(bool padding=true)
 #define COMM_AWT(...) reset_timestamp(),printf(__VA_ARGS__),printf("... ");
 #define COMM_CNF() printf("%sdone%s in ",LOG_GREEN,LOG_GREY),produce_timestamp(false);
 #define COMM_MSG(col,...) produce_timestamp(),printf(" | %s",col),printf(__VA_ARGS__),printf("%s\n",LOG_CLEAR);
+#define COMM_FRG(col,...) printf("%s",col),printf(__VA_ARGS__),printf("%s",LOG_CLEAR);
 #define COMM_LOG(...) COMM_MSG(LOG_WHITE,__VA_ARGS__);
 #define COMM_SCC(...) COMM_MSG(LOG_GREEN,__VA_ARGS__);
 #define COMM_ERR(...) printf("%serror: ",LOG_RED),printf(__VA_ARGS__),printf("%s\n",LOG_CLEAR);
@@ -285,6 +286,7 @@ static inline f64 profiler_average(RuntimeProfilerData* data)
 
 // debug compile exclusive parameter pass
 #define DEBUG_PARAMETER_DEF(t,n) ,t n
+#define DEBUG_PARAMETER_DEFAULT_DEF(t,n,v) ,t n=v
 #define DEBUG_PARAMETER(n) ,n
 
 // gpu debug object naming
@@ -296,6 +298,7 @@ static inline f64 profiler_average(RuntimeProfilerData* data)
 #define COMM_AWT(...)
 #define COMM_CNF()
 #define COMM_MSG(col,...)
+#define COMM_FRG(...)
 #define COMM_LOG(...)
 #define COMM_SCC(...)
 #define COMM_ERR(...)
@@ -312,6 +315,7 @@ static inline f64 profiler_average(RuntimeProfilerData* data)
 #define PROF_STP(d)
 #define PROF_SHW(d)
 #define DEBUG_PARAMETER_DEF(t,n)
+#define DEBUG_PARAMETER_DEFAULT_DEF(t,n,v)
 #define DEBUG_PARAMETER(n)
 #define GPU_NAME(obj,n)
 

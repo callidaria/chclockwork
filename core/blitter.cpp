@@ -7,6 +7,19 @@
 #ifdef DEBUG
 #ifdef VKBUILD
 
+// type literals for logging purposes, correlation of VkObjectType enumeration values
+constexpr u32 SUPPORTED_VULKAN_TYPE_RANGE = 26;
+const char* __vk_types[SUPPORTED_VULKAN_TYPE_RANGE] = {
+	"_unknown_",
+	"VkInstance","VkPhysicalDevice","VkDevice","VkQueue",
+	"VkSemaphore","VkCommandBuffer","VkFence",
+	"VkDeviceMemory","VkBuffer","VkImage",
+	"VkEvent","VkQueryPool",
+	"VkBufferView","VkImageView",
+	"VkShaderModule","VkPipelineCache","VkPipelineLayout","VkRenderPass","VkPipeline","VkDescriptorSetLayout",
+	"VkSampler","VkDescriptorPool","VkDescriptorSet","VkFramebuffer","VkCommandPool"
+};
+
 /**
  *	vulkan gpu error callback function for validation layers, serving the predefined function signature
  *	\param sev: validation layer message severity
@@ -30,7 +43,20 @@ VKAPI_ATTR VkBool32 VKAPI_CALL _gpu_error_callback(VkDebugUtilsMessageSeverityFl
 	if (sev&VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
 		COMM_ERR("[GPU] %s%s%s%s",LOG_BLUE,__ErrType.c_str(),LOG_RED,cb->pMessage)
 	else if (sev&VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
-		COMM_MSG(LOG_YELLOW,"[GPU Warning] %s%s%s%s",LOG_BLUE,__ErrType.c_str(),LOG_YELLOW,cb->pMessage);
+		COMM_MSG(LOG_YELLOW,"[GPU Warning] %s%s%s%s",LOG_BLUE,__ErrType.c_str(),LOG_YELLOW,cb->pMessage)
+	else return VK_FALSE;
+
+	// related objects
+	if (!cb->objectCount) return VK_FALSE;
+	COMM_FRG(LOG_RED,"Related Actors: ");
+	for (u32 i=0;i<cb->objectCount;i++)
+	{
+		const VkDebugUtilsObjectNameInfoEXT& p_RelObject = cb->pObjects[i];
+		u32 __ObjectType = p_RelObject.objectType*(p_RelObject.objectType<SUPPORTED_VULKAN_TYPE_RANGE);
+		COMM_FRG(LOG_CYAN,"[%s] %s (%p)%c",__vk_types[__ObjectType],p_RelObject.pObjectName,
+				 (void*)p_RelObject.objectHandle,((i+1)<cb->objectCount)?',':'\n');
+	}
+
 	return VK_FALSE;
 }
 
