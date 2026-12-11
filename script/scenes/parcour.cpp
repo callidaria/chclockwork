@@ -20,8 +20,8 @@ void ParcourParcs::init()
 			"./shader/vulkan/bin/animation_shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
 	lptr<ShaderPipeline> __CubemapPipeline = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
-			//"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
+			//"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
+			"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches
@@ -69,28 +69,29 @@ void ParcourParcs::init()
 
 	// materials
 	Material* __FabricMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/fabric_colour.png",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/fabric_normal.png"),
-			g_Renderer.register_texture("./res/test/fabric_material.png")
+			g_Renderer.register_texture("./res/test/fabric_colour.png","Fabric Albedo",TEXTURE_FORMAT_SRGB),
+			g_Renderer.register_texture("./res/test/fabric_normal.png","Fabric Normal"),
+			g_Renderer.register_texture("./res/test/fabric_material.png","Fabric Surface")
 		);
 	Material* __FloorMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/floor_colour.png",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/floor_normal.png"),
-			g_Renderer.register_texture("./res/test/floor_material.png")
+			g_Renderer.register_texture("./res/test/floor_colour.png","Floor Albedo",TEXTURE_FORMAT_SRGB),
+			g_Renderer.register_texture("./res/test/floor_normal.png","Floor Normal"),
+			g_Renderer.register_texture("./res/test/floor_material.png","Floor Surface")
 		);
 	Material* __GoldMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/gold_colour.png",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/gold_normal.png"),
-			g_Renderer.register_texture("./res/test/gold_material.png")
+			g_Renderer.register_texture("./res/test/gold_colour.png","Gold Albedo",TEXTURE_FORMAT_SRGB),
+			g_Renderer.register_texture("./res/test/gold_normal.png","Gold Normal"),
+			g_Renderer.register_texture("./res/test/gold_material.png","Gold Material")
 		);
 	Material* __DudeMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/private/texmex.jpg",TEXTURE_FORMAT_SRGB)
+			g_Renderer.register_texture("./res/private/texmex.jpg","Dude Texture",TEXTURE_FORMAT_SRGB)
 		);
+	// TODO this shows a consistent pattern for material loading, improve register_material call (e.g. dir path)
 
 	// cubemap
-	//Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("./res/ibl/russia.hdr");
-	Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("./res/cm/yokohama",TEXTURE_FORMAT_SRGB);
-	__Cubemap->ubo.attach_texture(0,&__CubemapTexture->cubemap);
+	Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("./res/ibl/russia.hdr","HDR Irradiance Cubemap");
+	//Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("./res/cm/yokohama",TEXTURE_FORMAT_SRGB);
+	__Cubemap->ubo.attach_texture(0,__CubemapTexture);
 
 	// lightbulbs
 	__BulbBatch->load(Mesh::SPHERE,TEST_LIGHTBULB_COUNT,sizeof(BallIndex));

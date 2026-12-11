@@ -8,11 +8,14 @@
  *	setup output framebuffer and allocate to satisfy given shader pipeline
  *	\param res: target frame resolution dimension type
  *	\param rp: related render pass, this defines this framebuffer as the target of the render pass result
+ *	TODO amend
  *	\param result_buffer: (default -1) >-1 if render pass has result defined and attaches frame
  *			indexed by this variable
  */
-void Framebuffer::setup(TargetResolution res,RenderPass* rp,s16 result_buffer)
+void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(string,gdname),
+						FramebufferFeatures feat,s16 result_buffer)
 {
+	m_Features = feat;
 	m_ComponentCount = rp->formats.size()+rp->depth;
 	m_ResultBuffer = result_buffer>-1;
 
@@ -22,14 +25,32 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp,s16 result_buffer)
 	m_AttachmentMemory.resize(m_ComponentCount);
 
 	// setup render pass components for buffer result channels & store attributes
-	// only generates render pass if not a result buffer (rb = -1) or the first result instance (rb = 0)
 #ifdef VKBUILD
-	if (result_buffer<1) _create_render_pass(rp);
+	if (!(feat&FRAMEBUFFER_FEATURE_SKIP_RPGEN)) _create_render_pass(rp);
 	pm_FrameDimension = &g_Frame.fdims[res];
+	GPU_NAME(rp->render_pass,gdname+" Render Pass");
 
 	// component definitions & combination into final framebuffer
-	for (u8 i=0;i<rp->formats.size();i++) _define_colour_component(i,result_buffer);
-	if (rp->depth) _define_depth_component(rp->formats.size());
+	for (u8 i=0;i<rp->formats.size();i++)
+	{
+		_define_colour_component(i,g_GPU.formats[rp->formats[i]],result_buffer);
+		if (result_buffer>-1) continue;
+		GPU_NAME(attachment_images[i],gdname+" Attachment Image "+std::to_string(i));
+		GPU_NAME(components[i],gdname+" Attachment Image View "+std::to_string(i));
+		GPU_NAME(m_AttachmentMemory[i],gdname+" Attachment Memory "+std::to_string(i));
+	}
+
+	// depth component if applicable
+	if (rp->depth)
+	{
+		_define_depth_component(rp->formats.size());
+		if (result_buffer==-1)
+		{
+			GPU_NAME(attachment_images[rp->formats.size()],gdname+" Depth image");
+			GPU_NAME(components[rp->formats.size()],gdname+" Depth Image View");
+			GPU_NAME(m_AttachmentMemory[rp->formats.size()],gdname+" Depth Memory");
+		}
+	}
 
 	// create framebuffer
 	VkFramebufferCreateInfo __FramebufferInfo = {  };
@@ -42,6 +63,7 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp,s16 result_buffer)
 	__FramebufferInfo.pAttachments = &components[0];
 	VkResult __Result = vkCreateFramebuffer(g_GPU.gpu,&__FramebufferInfo,nullptr,&m_Framebuffer);
 	COMM_ERR_COND(__Result!=VK_SUCCESS,"could not create framebuffer");
+	GPU_NAME(m_Framebuffer,gdname+" Framebuffer");
 
 	// populate clear values
 	m_ClearValues = vector<VkClearValue>(components.size(),g_Frame.clear_colour[CLEAR_COLOUR_FRAME]);
@@ -76,206 +98,12 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp,s16 result_buffer)
 void Framebuffer::setup_result(RenderPass* rp,vector<Framebuffer>& fbs)
 {
 	fbs.resize(g_Frame.result_image_views.size());
-	for (u8 i=0;i<g_Frame.result_image_views.size();i++) fbs[i].setup(TARGET_RESOLUTION_RESULT,rp,i);
-}
-
-/**
- *	intialize render pass
- *	\param rp: related render pass will be generated tailored to the stored specifics
- */
-void Framebuffer::_create_render_pass(RenderPass* rp)
-{
-	u8 __Channels = rp->formats.size();
-	m_AttachDesc.resize(m_ComponentCount);
-	vector<VkAttachmentReference> __AttachRef = vector<VkAttachmentReference>(m_ComponentCount);
-	for (u8 i=0;i<__Channels;i++)
+	for (u8 i=0;i<g_Frame.result_image_views.size();i++)
 	{
-		// specify colour component
-		m_AttachDesc[i] = {  };
-		m_AttachDesc[i].format = g_GPU.formats[rp->formats[i]];
-		m_AttachDesc[i].samples = VK_SAMPLE_COUNT_1_BIT;
-		m_AttachDesc[i].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-		m_AttachDesc[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		m_AttachDesc[i].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-		m_AttachDesc[i].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-		m_AttachDesc[i].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		m_AttachDesc[i].finalLayout
-				= (m_ResultBuffer) ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-		// specify fragment output location
-		__AttachRef[i] = {  };
-		__AttachRef[i].attachment = i;
-		__AttachRef[i].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		fbs[i].setup(TARGET_RESOLUTION_RESULT,rp
+					 DEBUG_PARAMETER((string)"Result Rendertarget "+std::to_string(i)),
+					 (FramebufferFeatures)(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0)),i);
 	}
-
-	// setup render pass depth component
-	if (rp->depth)
-	{
-		// specify colour component
-		m_AttachDesc[__Channels] = {  };
-		m_AttachDesc[__Channels].format = g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH];
-		m_AttachDesc[__Channels].samples = VK_SAMPLE_COUNT_1_BIT;
-		m_AttachDesc[__Channels].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-		m_AttachDesc[__Channels].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		m_AttachDesc[__Channels].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // TODO enable/disable
-		m_AttachDesc[__Channels].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
-		m_AttachDesc[__Channels].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		m_AttachDesc[__Channels].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-		// specify fragment output location
-		__AttachRef[__Channels] = {  };
-		__AttachRef[__Channels].attachment = __Channels;
-		__AttachRef[__Channels].layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-	}
-
-	// specify graphical subpass
-	VkSubpassDescription __SubpassDesc = {  };
-	__SubpassDesc.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-	__SubpassDesc.colorAttachmentCount = __Channels;
-	__SubpassDesc.pColorAttachments = &__AttachRef[0];
-	__SubpassDesc.pDepthStencilAttachment = (rp->depth) ? &__AttachRef[__Channels] : nullptr;
-
-	// subpass dependency
-	// this will prevent write hazards for WRITE_AFTER_READ so it is necessary for correct sync
-	VkSubpassDependency __SubpassDependency = {  };
-	__SubpassDependency.srcSubpass = VK_SUBPASS_EXTERNAL;
-	__SubpassDependency.dstSubpass = 0;
-	__SubpassDependency.srcStageMask
-			= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-	__SubpassDependency.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-	__SubpassDependency.dstStageMask
-			= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-	__SubpassDependency.dstAccessMask
-			= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-
-	// render pass creation
-	VkRenderPassCreateInfo __RPInfo = {  };
-	__RPInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-	__RPInfo.attachmentCount = m_ComponentCount;
-	__RPInfo.pAttachments = &m_AttachDesc[0];
-	__RPInfo.subpassCount = 1;
-	__RPInfo.pSubpasses = &__SubpassDesc;
-	__RPInfo.dependencyCount = 1;
-	__RPInfo.pDependencies = &__SubpassDependency;
-	VkResult __Result = vkCreateRenderPass(g_GPU.gpu,&__RPInfo,nullptr,&rp->render_pass);
-}
-
-/**
- *	setup framebuffer component image
- *	\param img: target image
- *	\param dim: frame dimension info, passed from framebuffer
- *	\param format: colourspace format
- *	\param usage: framebuffer component purpose (colour/depth)
- */
-inline void _generate_framebuffer_image(VkImage* img,FrameDimensions* dim,VkFormat format,
-										VkImageUsageFlags usage)
-{
-	VkImageCreateInfo __ImageInfo = {  };
-	__ImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	__ImageInfo.imageType = VK_IMAGE_TYPE_2D;
-	__ImageInfo.extent.width = dim->extent.width;
-	__ImageInfo.extent.height = dim->extent.height;
-	__ImageInfo.extent.depth = 1;
-	__ImageInfo.mipLevels = 1;
-	__ImageInfo.arrayLayers = 1;
-	__ImageInfo.format = format;
-	__ImageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-	__ImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	__ImageInfo.usage = usage;
-	__ImageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	__ImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-	__ImageInfo.flags = 0;
-	VkResult __Result = vkCreateImage(g_GPU.gpu,&__ImageInfo,nullptr,img);
-	COMM_ERR_COND(__Result!=VK_SUCCESS,"failed to create framebuffer component, image generation failed");
-}
-
-/**
- *	setup framebuffer component image view
- *	\param imgview: target image view
- *	\param img: correlating component image
- *	\param format: colourspace format
- *	\param aspect: included image aspects
- */
-inline void _generate_framebuffer_image_view(VkImageView* imgview,VkImage img,
-											 VkFormat format,VkImageAspectFlags aspect)
-{
-	VkImageViewCreateInfo __ImageViewInfo = {  };
-	__ImageViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	__ImageViewInfo.image = img;
-	__ImageViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	__ImageViewInfo.format = format;
-	__ImageViewInfo.subresourceRange.aspectMask = aspect;
-	__ImageViewInfo.subresourceRange.baseMipLevel = 0;
-	__ImageViewInfo.subresourceRange.levelCount = 1;
-	__ImageViewInfo.subresourceRange.baseArrayLayer = 0;
-	__ImageViewInfo.subresourceRange.layerCount = 1;
-	__ImageViewInfo.components = {
-		.r = VK_COMPONENT_SWIZZLE_IDENTITY,
-		.g = VK_COMPONENT_SWIZZLE_IDENTITY,
-		.b = VK_COMPONENT_SWIZZLE_IDENTITY,
-		.a = VK_COMPONENT_SWIZZLE_IDENTITY,
-	};
-	VkResult __Result = vkCreateImageView(g_GPU.gpu,&__ImageViewInfo,nullptr,imgview);
-	COMM_ERR_COND(__Result!=VK_SUCCESS,"framebuffer component image view creation failed");
-}
-
-/**
- *	helper for colour component definition, allowed as many as the constructor has allocated
- *	\param i: frambuffer component index, should be i<n for n prealloc by pipeline (unlikely to break)
- *	\param rb: passed down result buffer index, -1 if no result buffer linked at setup
- */
-inline void Framebuffer::_define_colour_component(u8 i,s16 rb)
-{
-#ifdef VKBUILD
-	// handle case, when framebuffer result is final presentation frame
-	if (m_ResultBuffer)
-	{
-		COMM_ERR_COND(rb<0,"result attachment defined but no buffer id given");
-		attachment_images[i] = g_Frame.result_images[rb];
-		components[i] = g_Frame.result_image_views[rb];
-		return;
-	}
-
-	// allocate image, view & vram
-	_generate_framebuffer_image(&attachment_images[i],pm_FrameDimension,m_AttachDesc[i].format,
-								VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
-	g_GPU.allocate_vram(m_AttachmentMemory[i],attachment_images[i]);
-	vkBindImageMemory(g_GPU.gpu,attachment_images[i],m_AttachmentMemory[i],0);
-	_generate_framebuffer_image_view(&components[i],attachment_images[i],
-									 m_AttachDesc[i].format,VK_IMAGE_ASPECT_COLOR_BIT);
-
-#else
-	glBindTexture(GL_TEXTURE_2D,components[i]);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA+0x6f12*fbuffer,
-				 pm_FrameDimension->width,pm_FrameDimension->height,0,GL_RGBA,GL_UNSIGNED_INT+spfbuffer,NULL);
-	Texture::set_texture_parameter_nearest_unfiltered();
-	glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0+i,GL_TEXTURE_2D,components[i],0);
-	// TODO abstract sp info for gl version & then typeswitch for each build
-#endif
-}
-
-/**
- *	helper for depth component definition, only a single one per framebuffer allowed for obvious reasons
- *	\param depth_channel: channel index for depth component
- */
-inline void Framebuffer::_define_depth_component(u8 depth_channel)
-{
-#ifdef VKBUILD
-	_generate_framebuffer_image(
-			&attachment_images[depth_channel],pm_FrameDimension,g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],
-			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
-	g_GPU.allocate_vram(m_AttachmentMemory[depth_channel],attachment_images[depth_channel]);
-	vkBindImageMemory(g_GPU.gpu,attachment_images[depth_channel],m_AttachmentMemory[depth_channel],0);
-	_generate_framebuffer_image_view(&components[depth_channel],attachment_images[depth_channel],
-									 g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],VK_IMAGE_ASPECT_DEPTH_BIT);
-#else
-	glGenTextures(1,&m_DepthComponent);
-	glBindTexture(GL_TEXTURE_2D,m_DepthComponent);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT,
-				 pm_FrameDimension->width,pm_FrameDimension->height,0,GL_DEPTH_COMPONENT,GL_UNSIGNED_INT,NULL);
-	Texture::set_texture_parameter_nearest_unfiltered();
-	glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,m_DepthComponent,0);
-#endif
 }
 
 /**
@@ -351,3 +179,315 @@ void Framebuffer::bind_depth_component(u8 channel)
 	glBindTexture(GL_TEXTURE_2D,components[m_DepthChannel]);
 }
 #endif
+
+/**
+ *	intialize render pass
+ *	\param rp: related render pass will be generated tailored to the stored specifics
+ */
+void Framebuffer::_create_render_pass(RenderPass* rp)
+{
+	u8 __Channels = rp->formats.size();
+	vector<VkAttachmentDescription> __AttachDesc = vector<VkAttachmentDescription>(m_ComponentCount);
+	vector<VkAttachmentReference> __AttachRef = vector<VkAttachmentReference>(m_ComponentCount);
+	for (u8 i=0;i<__Channels;i++)
+	{
+		// specify colour component
+		__AttachDesc[i] = {  };
+		__AttachDesc[i].format = g_GPU.formats[rp->formats[i]];
+		__AttachDesc[i].samples = VK_SAMPLE_COUNT_1_BIT;
+		__AttachDesc[i].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		__AttachDesc[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		__AttachDesc[i].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		__AttachDesc[i].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		__AttachDesc[i].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		if (m_ResultBuffer) __AttachDesc[i].finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		else if (m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK)
+			__AttachDesc[i].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+		else __AttachDesc[i].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		// specify fragment output location
+		__AttachRef[i] = {  };
+		__AttachRef[i].attachment = i;
+		__AttachRef[i].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	}
+
+	// setup render pass depth component
+	if (rp->depth)
+	{
+		// specify colour component
+		__AttachDesc[__Channels] = {  };
+		__AttachDesc[__Channels].format = g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH];
+		__AttachDesc[__Channels].samples = VK_SAMPLE_COUNT_1_BIT;
+		__AttachDesc[__Channels].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		__AttachDesc[__Channels].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		__AttachDesc[__Channels].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // TODO enable/disable
+		__AttachDesc[__Channels].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
+		__AttachDesc[__Channels].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		__AttachDesc[__Channels].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+		// specify fragment output location
+		__AttachRef[__Channels] = {  };
+		__AttachRef[__Channels].attachment = __Channels;
+		__AttachRef[__Channels].layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	}
+
+	// specify graphical subpass
+	VkSubpassDescription __SubpassDesc = {  };
+	__SubpassDesc.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	__SubpassDesc.colorAttachmentCount = __Channels;
+	__SubpassDesc.pColorAttachments = &__AttachRef[0];
+	__SubpassDesc.pDepthStencilAttachment = (rp->depth) ? &__AttachRef[__Channels] : nullptr;
+
+	// subpass dependency
+	// this will prevent write hazards for WRITE_AFTER_READ so it is necessary for correct sync
+	VkSubpassDependency __SubpassDependency = {  };
+	__SubpassDependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+	__SubpassDependency.dstSubpass = 0;
+	__SubpassDependency.srcStageMask
+			= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+	__SubpassDependency.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	__SubpassDependency.dstStageMask
+			= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+	__SubpassDependency.dstAccessMask
+			= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+	// render pass creation
+	VkRenderPassCreateInfo __RPInfo = {  };
+	__RPInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	__RPInfo.attachmentCount = m_ComponentCount;
+	__RPInfo.pAttachments = &__AttachDesc[0];
+	__RPInfo.subpassCount = 1;
+	__RPInfo.pSubpasses = &__SubpassDesc;
+	__RPInfo.dependencyCount = 1;
+	__RPInfo.pDependencies = &__SubpassDependency;
+	VkResult __Result = vkCreateRenderPass(g_GPU.gpu,&__RPInfo,nullptr,&rp->render_pass);
+}
+
+/**
+ *	setup framebuffer component image
+ *	\param img: target image
+ *	\param dim: frame dimension info, passed from framebuffer
+ *	\param format: colourspace format
+ *	\param usage: framebuffer component purpose (colour/depth)
+ */
+inline void _generate_framebuffer_image(VkImage* img,FrameDimensions* dim,VkFormat format,
+										VkImageUsageFlags usage)
+{
+	VkImageCreateInfo __ImageInfo = {  };
+	__ImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	__ImageInfo.imageType = VK_IMAGE_TYPE_2D;
+	__ImageInfo.extent.width = dim->extent.width;
+	__ImageInfo.extent.height = dim->extent.height;
+	__ImageInfo.extent.depth = 1;
+	__ImageInfo.mipLevels = 1;
+	__ImageInfo.arrayLayers = 1;
+	__ImageInfo.format = format;
+	__ImageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+	__ImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	__ImageInfo.usage = usage;
+	__ImageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	__ImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+	__ImageInfo.flags = 0;
+	VkResult __Result = vkCreateImage(g_GPU.gpu,&__ImageInfo,nullptr,img);
+	COMM_ERR_COND(__Result!=VK_SUCCESS,"failed to create framebuffer component, image generation failed");
+}
+
+/**
+ *	setup framebuffer component image view
+ *	\param imgview: target image view
+ *	\param img: correlating component image
+ *	\param format: colourspace format
+ *	\param aspect: included image aspects
+ */
+inline void _generate_framebuffer_image_view(VkImageView* imgview,VkImage img,
+											 VkFormat format,VkImageAspectFlags aspect)
+{
+	VkImageViewCreateInfo __ImageViewInfo = {  };
+	__ImageViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	__ImageViewInfo.image = img;
+	__ImageViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	__ImageViewInfo.format = format;
+	__ImageViewInfo.subresourceRange.aspectMask = aspect;
+	__ImageViewInfo.subresourceRange.baseMipLevel = 0;
+	__ImageViewInfo.subresourceRange.levelCount = 1;
+	__ImageViewInfo.subresourceRange.baseArrayLayer = 0;
+	__ImageViewInfo.subresourceRange.layerCount = 1;
+	__ImageViewInfo.components = {
+		.r = VK_COMPONENT_SWIZZLE_IDENTITY,
+		.g = VK_COMPONENT_SWIZZLE_IDENTITY,
+		.b = VK_COMPONENT_SWIZZLE_IDENTITY,
+		.a = VK_COMPONENT_SWIZZLE_IDENTITY,
+	};
+	VkResult __Result = vkCreateImageView(g_GPU.gpu,&__ImageViewInfo,nullptr,imgview);
+	COMM_ERR_COND(__Result!=VK_SUCCESS,"framebuffer component image view creation failed");
+}
+
+/**
+ *	helper for colour component definition, allowed as many as the constructor has allocated
+ *	\param i: frambuffer component index, should be i<n for n prealloc by pipeline (unlikely to break)
+ *	\param rb: passed down result buffer index, -1 if no result buffer linked at setup
+ */
+inline void Framebuffer::_define_colour_component(u8 i,VkFormat format,s16 rb)
+{
+#ifdef VKBUILD
+	// handle case, when framebuffer result is final presentation frame
+	if (m_ResultBuffer)
+	{
+		COMM_ERR_COND(rb<0,"result attachment defined but no buffer id given");
+		attachment_images[i] = g_Frame.result_images[rb];
+		components[i] = g_Frame.result_image_views[rb];
+		return;
+	}
+
+	// allocate image, view & vram
+	_generate_framebuffer_image(
+			&attachment_images[i],pm_FrameDimension,format,
+			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT
+			|VK_IMAGE_USAGE_TRANSFER_SRC_BIT*(!!(m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK))
+		);
+	g_GPU.allocate_vram(m_AttachmentMemory[i],attachment_images[i]);
+	vkBindImageMemory(g_GPU.gpu,attachment_images[i],m_AttachmentMemory[i],0);
+	_generate_framebuffer_image_view(&components[i],attachment_images[i],format,VK_IMAGE_ASPECT_COLOR_BIT);
+
+#else
+	glBindTexture(GL_TEXTURE_2D,components[i]);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA+0x6f12*fbuffer,
+				 pm_FrameDimension->width,pm_FrameDimension->height,0,GL_RGBA,GL_UNSIGNED_INT+spfbuffer,NULL);
+	Texture::set_texture_parameter_nearest_unfiltered();
+	glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0+i,GL_TEXTURE_2D,components[i],0);
+	// TODO abstract sp info for gl version & then typeswitch for each build
+#endif
+}
+
+/**
+ *	helper for depth component definition, only a single one per framebuffer allowed for obvious reasons
+ *	\param depth_channel: channel index for depth component
+ */
+inline void Framebuffer::_define_depth_component(u8 depth_channel)
+{
+#ifdef VKBUILD
+	_generate_framebuffer_image(
+			&attachment_images[depth_channel],pm_FrameDimension,g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],
+			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
+	g_GPU.allocate_vram(m_AttachmentMemory[depth_channel],attachment_images[depth_channel]);
+	vkBindImageMemory(g_GPU.gpu,attachment_images[depth_channel],m_AttachmentMemory[depth_channel],0);
+	_generate_framebuffer_image_view(&components[depth_channel],attachment_images[depth_channel],
+									 g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],VK_IMAGE_ASPECT_DEPTH_BIT);
+#else
+	glGenTextures(1,&m_DepthComponent);
+	glBindTexture(GL_TEXTURE_2D,m_DepthComponent);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT,
+				 pm_FrameDimension->width,pm_FrameDimension->height,0,GL_DEPTH_COMPONENT,GL_UNSIGNED_INT,NULL);
+	Texture::set_texture_parameter_nearest_unfiltered();
+	glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,m_DepthComponent,0);
+#endif
+}
+
+
+// ----------------------------------------------------------------------------------------------------
+// Cubebuffer Surroundings Capture
+
+/**
+ *	TODO
+ */
+void Cubebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat)
+{
+	FrameDimensions* m_FrameDimensions = &g_Frame.fdims[res];
+	m_Width = m_FrameDimensions->extent.width;
+	m_Height = m_FrameDimensions->extent.height;
+	for (u8 i=0;i<6;i++)
+	{
+		m_Buffers[i].setup(res,rp DEBUG_PARAMETER("Cubemap Capture Buffer Face "+std::to_string(i)),
+						   (FramebufferFeatures)(feat|(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0))));
+	}
+}
+
+/**
+ *	TODO
+ */
+void Cubebuffer::vanish()
+{
+	for (u8 i=0;i<6;i++)
+		m_Buffers[i].vanish();
+}
+
+/**
+ *	TODO
+ */
+void Cubebuffer::record(u8 i)
+{
+	m_Buffers[i].record();
+}
+
+/**
+ *	TODO
+ */
+void Cubebuffer::stop(u8 i)
+{
+	m_Buffers[i].stop();
+}
+
+/**
+ *	TODO
+ */
+void Cubebuffer::memory_readback()
+{
+	// setup staging buffer
+	m_MemSize = m_Width*m_Height*CAPTURE_CHANNELS;
+	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,
+						  m_MemSize*CUBEMAP_COMPONENT_CHANNEL_COUNT,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+	GPU_NAME(m_StagingBuffer,"Cubemap Capture Staging Buffer");
+	GPU_NAME(m_StagingMemory,"Cubemap Capture Staging Memory");
+
+	// write faces
+	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
+	{
+		VkBufferImageCopy __Region = {  };
+		__Region.bufferOffset = m_MemSize*i;
+		__Region.bufferRowLength = 0;
+		__Region.bufferImageHeight = 0;
+		__Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		__Region.imageSubresource.mipLevel = 0;
+		__Region.imageSubresource.baseArrayLayer = 0;
+		__Region.imageSubresource.layerCount = 1;
+		__Region.imageOffset = { 0,0,0 };
+		__Region.imageExtent = { m_Width,m_Height,1 };
+		vkCmdCopyImageToBuffer(
+				g_GPU.acquire_graphical_command_buffer()->buffer,m_Buffers[i].attachment_images[0],
+				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,m_StagingBuffer,1,&__Region
+			);
+	}
+}
+
+/**
+ *	TODO
+ */
+void Cubebuffer::write_capture(const char* path)
+{
+	// iterate cube capture faces
+	std::filesystem::path __OutDir(path);
+	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
+	{
+		// acquire data location
+		u8* p_Data;
+		vkMapMemory(g_GPU.gpu,m_StagingMemory,i*m_MemSize,m_MemSize,0,(void**)&p_Data);
+
+		// convert gpu result bgra colour format into rgba for texture write
+		for (size_t j=0;j<m_MemSize;j+=CAPTURE_CHANNELS)
+		{
+			u8 __B = p_Data[j];
+			p_Data[j] = p_Data[j+2];
+			p_Data[j+2] = __B;
+		}
+
+		// write & move on
+		stbi_write_jpg((__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),
+					   m_Width,m_Height,CAPTURE_CHANNELS,(void*)p_Data,100);
+		vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
+	}
+
+	// cleanup
+	g_GPU.free(m_StagingBuffer);
+	g_GPU.free(m_StagingMemory);
+}

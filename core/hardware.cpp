@@ -63,7 +63,7 @@ void GPUDevice::select()
 			{ VK_FORMAT_B8G8R8A8_SRGB,VK_FORMAT_R8G8B8A8_SRGB },
 			VK_IMAGE_TILING_OPTIMAL,VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT
 		);
-	g_GPU.formats[GPU_BUFFER_FORMAT_RGB] = g_GPU.choose_texture_format(
+	g_GPU.formats[GPU_BUFFER_FORMAT_RGBA] = g_GPU.choose_texture_format(
 			{ VK_FORMAT_B8G8R8A8_UNORM,VK_FORMAT_R8G8B8A8_UNORM },
 			VK_IMAGE_TILING_OPTIMAL,VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT
 		);
@@ -75,6 +75,14 @@ void GPUDevice::select()
 			{ VK_FORMAT_D32_SFLOAT_S8_UINT,VK_FORMAT_D24_UNORM_S8_UINT, },
 			VK_IMAGE_TILING_OPTIMAL,VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
 		);
+
+	// correlate extension functions
+#ifdef DEBUG
+	GPU::pfn_vkSetDebugUtilsObjectNameEXT
+			= (PFN_vkSetDebugUtilsObjectNameEXT)vkGetDeviceProcAddr(g_GPU.gpu,"vkSetDebugUtilsObjectNameEXT");
+	COMM_LOG_COND(GPU::pfn_vkSetDebugUtilsObjectNameEXT!=nullptr,"successfully loaded gpu debug object naming")
+	COMM_ERR_FALLBACK("could not load debug object naming, debug feature not supported");
+#endif
 
 	// execute setup swap for startup cmd buffer availability
 	g_GPU.swap();
@@ -587,6 +595,52 @@ void GPU::stop()
 	vkDestroyCommandPool(gpu,cmd_pool_trf,nullptr);
 	vkDestroyDevice(gpu,nullptr);
 }
+
+
+// ----------------------------------------------------------------------------------------------------
+// Debug
+
+#ifdef DEBUG
+
+/**
+ *	TODO
+ */
+inline void _name_device_object(VkObjectType type,u64 handle,const char* name)
+{
+	VkDebugUtilsObjectNameInfoEXT __NameInfo = {  };
+	__NameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
+	__NameInfo.objectType = type;
+	__NameInfo.objectHandle = handle;
+	__NameInfo.pObjectName = name;
+	VkResult __Result = GPU::pfn_vkSetDebugUtilsObjectNameEXT(g_GPU.gpu,&__NameInfo);
+	COMM_ERR_COND(__Result!=VK_SUCCESS,"failed to name gpu object for debug logging purposes");
+}
+
+/**
+ *	TODO
+ */
+void GPU::objname(VkSemaphore obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_SEMAPHORE,(u64)obj,name); }
+void GPU::objname(VkFence obj,const char* name) { _name_device_object(VK_OBJECT_TYPE_FENCE,(u64)obj,name); }
+void GPU::objname(VkDeviceMemory obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_DEVICE_MEMORY,(u64)obj,name); }
+void GPU::objname(VkBuffer obj,const char* name) { _name_device_object(VK_OBJECT_TYPE_BUFFER,(u64)obj,name); }
+void GPU::objname(VkImage obj,const char* name) { _name_device_object(VK_OBJECT_TYPE_IMAGE,(u64)obj,name); }
+void GPU::objname(VkImageView obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_IMAGE_VIEW,(u64)obj,name); }
+void GPU::objname(VkRenderPass obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_RENDER_PASS,(u64)obj,name); }
+void GPU::objname(VkPipeline obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_PIPELINE,(u64)obj,name); }
+void GPU::objname(VkDescriptorSetLayout obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT,(u64)obj,name); }
+void GPU::objname(VkSampler obj,const char* name) { _name_device_object(VK_OBJECT_TYPE_SAMPLER,(u64)obj,name); }
+void GPU::objname(VkDescriptorSet obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_DESCRIPTOR_SET,(u64)obj,name); }
+void GPU::objname(VkFramebuffer obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_FRAMEBUFFER,(u64)obj,name); }
+
+#endif
 
 
 #endif

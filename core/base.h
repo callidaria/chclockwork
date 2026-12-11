@@ -21,6 +21,7 @@
 #include <queue>
 #include <set>
 #include <unordered_map>
+#include <regex>
 #include <chrono>
 #include <thread>
 #include <mutex>
@@ -60,8 +61,11 @@
 // texture
 #ifndef STBI_INCLUDE_STB_IMAGE_H
 #define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
+#define STB_IMAGE_WRITE_STATIC
 #include "include/stb_image.h"
+#include "include/stb_image_write.h"
 #endif
 
 // geometry
@@ -235,6 +239,7 @@ static inline void produce_timestamp(bool padding=true)
 #define COMM_AWT(...) reset_timestamp(),printf(__VA_ARGS__),printf("... ");
 #define COMM_CNF() printf("%sdone%s in ",LOG_GREEN,LOG_GREY),produce_timestamp(false);
 #define COMM_MSG(col,...) produce_timestamp(),printf(" | %s",col),printf(__VA_ARGS__),printf("%s\n",LOG_CLEAR);
+#define COMM_FRG(col,...) printf("%s",col),printf(__VA_ARGS__),printf("%s",LOG_CLEAR);
 #define COMM_LOG(...) COMM_MSG(LOG_WHITE,__VA_ARGS__);
 #define COMM_SCC(...) COMM_MSG(LOG_GREEN,__VA_ARGS__);
 #define COMM_ERR(...) printf("%serror: ",LOG_RED),printf(__VA_ARGS__),printf("%s\n",LOG_CLEAR);
@@ -280,12 +285,21 @@ static inline f64 profiler_average(RuntimeProfilerData* data)
 #define PROF_STP(d) profiler_tick(&d);
 #define PROF_SHW(d) printf("%sprofiler: %12fms | %s%s\n",LOG_BLUE,profiler_average(&d),d.name,LOG_CLEAR);
 
+// debug compile exclusive parameter pass
+#define DEBUG_PARAMETER_DEF(t,n) ,t n
+#define DEBUG_PARAMETER_DEFAULT_DEF(t,n,v) ,t n=v
+#define DEBUG_PARAMETER(n) ,n
+
+// gpu debug object naming
+#define GPU_NAME(obj,n) g_GPU.objname(obj,((string)n).c_str());
+
 #else
 
 // nulldefinition for release build
 #define COMM_AWT(...)
 #define COMM_CNF()
 #define COMM_MSG(col,...)
+#define COMM_FRG(...)
 #define COMM_LOG(...)
 #define COMM_SCC(...)
 #define COMM_ERR(...)
@@ -301,6 +315,10 @@ static inline f64 profiler_average(RuntimeProfilerData* data)
 #define PROF_STA(d)
 #define PROF_STP(d)
 #define PROF_SHW(d)
+#define DEBUG_PARAMETER_DEF(t,n)
+#define DEBUG_PARAMETER_DEFAULT_DEF(t,n,v)
+#define DEBUG_PARAMETER(n)
+#define GPU_NAME(obj,n)
 
 #endif
 
@@ -623,9 +641,9 @@ class Camera3D
 {
 public:
 	Camera3D() {  }
-	Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,f32 w,f32 h,f32 ifov,f32 f);
-	Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,u32 w,u32 h,f32 f);
-	Camera3D(vec3 tgt,vec3 p,u32 w,u32 h,f32 f);
+	Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,f32 w,f32 h,f32 ifov,f32 f=10000.f);
+	Camera3D(vec3 tgt,f32 dist,f32 p,f32 y,u32 w,u32 h,f32 f=10000.f);
+	Camera3D(vec3 tgt,vec3 p,u32 w,u32 h,f32 f=10000.f);
 	void update();
 	void force_position();
 	void project();
@@ -635,7 +653,6 @@ public:
 	void roll(f32 r);
 
 public:
-
 	// camera matrices
 	mat4 view;
 	mat4 proj;
@@ -654,8 +671,26 @@ public:
 	u32 height;
 
 private:
-
 	f32 m_Ratio;
+};
+
+
+class CameraCube
+{
+public:
+	CameraCube() {  }
+	CameraCube(vec3 pos,f32 f=10000.f);
+	void update();
+	void project();
+
+public:
+	// camera matrices
+	mat4 view[6];
+	mat4 proj;
+
+	// attributes
+	vec3 position;
+	f32 far;
 };
 
 

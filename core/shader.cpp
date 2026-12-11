@@ -198,25 +198,25 @@ static inline void _shader_interface_automap(const char* path,ShaderInterface& i
 
 		// interpret the actual definition by its source (in,uniform,pcs) and its type
 		// extract input information
-		vector<string> tokens;
-		split_words(tokens,__Line);
+		vector<string> __Tokens;
+		split_words(__Tokens,__Line);
 
 		// trim ';' from location, due to ogl version using a name based uloc as opposed to the int uloc in vk
 #ifdef GLBUILD
-		tokens[2].pop_back();
+		__Tokens[2].pop_back();
 #endif
 
 		// check for in definition
 		// this automatically ignores out variable definitions
-		if (tokens[0][0]=='i'&&vshader)
+		if (__Tokens[0][0]=='i'&&vshader)
 		{
-			UniformDimension __Dim = (tokens[1]=="float")
-					? SHADER_UNIFORM_FLOAT : (UniformDimension)(SHADER_UNIFORM_INT+(tokens[1][3]-0x30));
+			UniformDimension __Dim = (__Tokens[1]=="float")
+					? SHADER_UNIFORM_FLOAT : (UniformDimension)(SHADER_UNIFORM_INT+(__Tokens[1][3]-0x30));
 			__WriteHead->push_back({
 #ifdef VKBUILD
 					.location = (u32)__Location,
 #else
-					.location = tokens[2],
+					.location = __Tokens[2],
 #endif
 					.offset = *__WidthHead,
 					.dim = __Dim
@@ -228,7 +228,7 @@ static inline void _shader_interface_automap(const char* path,ShaderInterface& i
 		else if (__PCD) _process_data_block_text(__File,interface.pc_count,interface.pc_memsize);
 
 		// check for uniform definition
-		else if (tokens[0][0]=='u')
+		else if (__Tokens[0][0]=='u')
 		{
 			// maximum used set number implicates usage of all sets up until this number
 			// resize imitates this behaviour
@@ -776,10 +776,10 @@ FragmentShader::FragmentShader(const char* path)
 		else if (__Line.find("void main()")==0) break;
 
 		// extract sampler variables
-		vector<string> tokens;
-		split_words(tokens,__Line);
-		tokens[2].pop_back();
-		sampler_attribs.push_back(tokens[2]);
+		vector<string> __Tokens;
+		split_words(__Tokens,__Line);
+		__Tokens[2].pop_back();
+		sampler_attribs.push_back(__Tokens[2]);
 	}
 }
 

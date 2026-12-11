@@ -78,6 +78,10 @@ enum RenderStage
 	RENDER_STAGE_SHADOW_PROJECTION,
 	RENDER_STAGE_FORWARD_DRAW,
 	RENDER_STAGE_GEOMETRY_PASS,
+
+	RENDER_STAGE_DYNAMICFB_LIMIT,
+
+	RENDER_STAGE_CUBEMAP_CAPTURE = RENDER_STAGE_DYNAMICFB_LIMIT,
 	RENDER_STAGE_RESULT_ASSEMBLY,  // result assembly needs to be last stage in enumeration
 	RENDER_STAGE_COUNT
 };
@@ -92,29 +96,35 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 
 	// shadow projection
 	{
-		.formats = vector<GPUBufferFormat> {  },
+		.formats = vector<GPUBufferFormat>{  },
 		.depth = true
 	},
 
 	// forward draw
 	{
-		.formats = vector<GPUBufferFormat> { GPU_BUFFER_FORMAT_RGB },
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },
 		.depth = true
 	},
 
 	// geometry pass
 	{
-		.formats = vector<GPUBufferFormat> {
-			GPU_BUFFER_FORMAT_RGB,
+		.formats = vector<GPUBufferFormat>{
+			GPU_BUFFER_FORMAT_RGBA,
 			GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,
-			GPU_BUFFER_FORMAT_RGB
+			GPU_BUFFER_FORMAT_RGBA
 		},
+		.depth = true
+	},
+
+	// cubemap capture
+	{
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },
 		.depth = true
 	},
 
 	// result assembly
 	{
-		.formats = vector<GPUBufferFormat> { GPU_BUFFER_FORMAT_SRGB },  // FIXME for device rgb fallback
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_SRGB },  // FIXME for device rgb fallback
 		.depth = true
 	},
 };
@@ -520,13 +530,16 @@ public:
 	void delete_text(lptr<Text> text);
 
 	// textures
-	Texture* register_texture(vec3 colour,TextureFormat format=TEXTURE_FORMAT_RGBA);
-	Texture* register_texture(const char* path,TextureFormat format=TEXTURE_FORMAT_RGBA,
+	Texture* register_texture(vec3 colour DEBUG_PARAMETER_DEF(string,gdname),
+							  TextureFormat format=TEXTURE_FORMAT_RGBA);
+	Texture* register_texture(const char* path DEBUG_PARAMETER_DEF(string,gdname),
+							  TextureFormat format=TEXTURE_FORMAT_RGBA,
 							  TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
 	Material* register_material(Texture* albedo,Texture* normals=nullptr,Texture* materials=nullptr,
 									 Texture* emission=nullptr);
-	Cubemap* register_cubemap_classical(const char* path,TextureFormat=TEXTURE_FORMAT_RGBA);
-	Texture* register_cubemap_hdr(const char* path);
+	Cubemap* register_cubemap_classical(const char* path DEBUG_PARAMETER_DEF(string,gdname),
+										TextureFormat=TEXTURE_FORMAT_RGBA);
+	Texture* register_cubemap_hdr(const char* path DEBUG_PARAMETER_DEF(string,gdname));
 
 	// scene
 	lptr<ShaderPipeline> register_pipeline(const char* vs,const char* fs,TargetResolution tr,
@@ -545,6 +558,7 @@ public:
 	// lighting
 	SunLight* add_sunlight(vec3 position,vec3 colour,f32 intensity,bool shadow_source=false);
 	PointLight* add_pointlight(vec3 position,vec3 colour,f32 intensity,f32 constant,f32 linear,f32 quadratic);
+	void capture_irradiance_map(vec3 position);
 
 	// animation
 	void animate(AnimatedMesh* mesh);
@@ -571,7 +585,8 @@ private:
 
 	// targets
 	vector<Framebuffer> m_ResultBuffers;
-	Framebuffer m_Framebuffers[RENDER_STAGE_COUNT-1];
+	Framebuffer m_Framebuffers[RENDER_STAGE_DYNAMICFB_LIMIT];
+	Cubebuffer m_Cubebuffer;
 
 	// textures
 	GPUPixelBuffer m_GPUSpriteTextures;
@@ -606,6 +621,10 @@ private:
 	lptr<ShaderPipeline> m_GeometryPassPipeline;
 	lptr<ShaderPipeline> m_ShadowPassPipeline;
 	list<ShaderPipeline> m_ShaderPipelines;
+#ifdef DEBUG
+	lptr<ShaderPipeline> m_IBLDiffusePipeline;
+	lptr<ShaderPipeline> m_IBLSpecularPipeline;
+#endif
 
 	// batches
 	list<GeometryBatch> m_GeometryBatches;
