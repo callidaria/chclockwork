@@ -24,10 +24,10 @@ ThreadSignal _sprite_signal
 
 // standard neutral fallback materials for physical based lighting calculations
 Texture* Material::standards[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
-	g_Renderer.register_texture(vec3(1.f)),
-	g_Renderer.register_texture(vec3(.5f,.5f,1)),
-	g_Renderer.register_texture(vec3(0,1,1)),
-	g_Renderer.register_texture(vec3(.0f))
+	g_Renderer.register_texture(vec3(1.f) DEBUG_PARAMETER("Default Material Component Albedo")),
+	g_Renderer.register_texture(vec3(.5f,.5f,1) DEBUG_PARAMETER("Default Material Component Normals")),
+	g_Renderer.register_texture(vec3(0,1,1) DEBUG_PARAMETER("Default Material Component Surface Material")),
+	g_Renderer.register_texture(vec3(.0f) DEBUG_PARAMETER("Default Material Component Emission"))
 };
 
 
@@ -1084,9 +1084,10 @@ Renderer::Renderer()
 	// RESOURCE SETUP
 	// textures
 	m_GPUSpriteTextures.allocate(RENDERER_SPRITE_MEMORY_WIDTH,RENDERER_SPRITE_MEMORY_HEIGHT,
-								 TEXTURE_FORMAT_SRGB,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,ATLAS_SPRITES_PADDING);
+								 TEXTURE_FORMAT_SRGB,"Sprite Atlas",TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
+								 ATLAS_SPRITES_PADDING);
 	m_GPUFontTextures.allocate(RENDERER_FONT_MEMORY_WIDTH,RENDERER_FONT_MEMORY_HEIGHT,
-							   TEXTURE_FORMAT_MONOCHROME,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
+							   TEXTURE_FORMAT_MONOCHROME,"Font Atlas",TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
 							   ATLAS_FONT_PADDING);
 
 	// SHADERS
@@ -1507,9 +1508,10 @@ void Renderer::delete_text(lptr<Text> text)
  *	this will create a subthread, that generates colour texture parallel to further program execution
  *	\param colour: colour vector, defining texture data
  *	\param format: (default TEXTURE_FORMAT_RGBA) texture colourspace format
+ *	TODO amend
  *	\returns pointer to generated texture in ram, referencing generated colour texture in vram
  */
-Texture* Renderer::register_texture(vec3 colour,TextureFormat format)
+Texture* Renderer::register_texture(vec3 colour DEBUG_PARAMETER_DEF(string,gdname),TextureFormat format)
 {
 	COMM_LOG("mesh texture register colour v(%f,%f,%f)",colour.x,colour.y,colour.z);
 	COMM_ERR_COND(format==TEXTURE_FORMAT_MONOCHROME,
@@ -1518,8 +1520,8 @@ Texture* Renderer::register_texture(vec3 colour,TextureFormat format)
 	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_COLOUR };
 	__Source.source.colour = colour;
 	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load,p_Texture,__Source,format,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
-						&m_TextureUploadQueue);
+	thread __LoadThread(Texture::load,p_Texture,__Source,format,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT
+						DEBUG_PARAMETER(gdname),&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1529,16 +1531,19 @@ Texture* Renderer::register_texture(vec3 colour,TextureFormat format)
  *	\param path: path to texture file
  *	\param format: (default TEXTURE_FORMAT_RGBA) texture colourspace format
  *	\param feat: (default TEXTURE_FEATURE_STANDARD) bitwise texture features
+ *	TODO amend
  *	\returns pointer to texture in ram, referencing texture in vram
  */
-Texture* Renderer::register_texture(const char* path,TextureFormat format,TextureFeatures feat)
+Texture* Renderer::register_texture(const char* path DEBUG_PARAMETER_DEF(string,gdname),TextureFormat format,
+									TextureFeatures feat)
 {
 	COMM_LOG("mesh texture register of %s",path);
 	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
 	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_IMAGE };
 	__Source.source.path = path;
 	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat,&m_TextureUploadQueue);
+	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat
+						 DEBUG_PARAMETER(gdname),&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1574,13 +1579,17 @@ Material* Renderer::register_material(Texture* albedo,Texture* normals,Texture* 
  *	classical cubemap. directory is the source, will load a texture for each side of the skybox
  *	\param path: path to cubemap directory. this should contain posx until negz textures
  *	\param format: texture colourspace format
+ *	TODO format has default
+ *	TODO amend
  *	\returns pointer to registered cubemap for mapping onto a skybox per samplerCube
  */
-Cubemap* Renderer::register_cubemap_classical(const char* path,TextureFormat format)
+Cubemap* Renderer::register_cubemap_classical(const char* path DEBUG_PARAMETER_DEF(string,gdname),
+											  TextureFormat format)
 {
 	Cubemap* p_Cubemap = &m_Cubemaps.mem[m_Cubemaps.next_free()];
 	new(p_Cubemap) Cubemap();
-	thread __LoadThread(Cubemap::load,p_Cubemap,path,format,&m_TextureUploadQueue);
+	thread __LoadThread(Cubemap::load,p_Cubemap,path,format
+						DEBUG_PARAMETER(gdname),&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Cubemap;
 }
@@ -1591,15 +1600,16 @@ Cubemap* Renderer::register_cubemap_classical(const char* path,TextureFormat for
  *	\note this requires an .hdr irradiance map, will be packed into 4-byte unsigned float format
  *	\returns pointer to registered cubemap for mapping onto a skybox by cubemap_hdr.frag shader
  */
-Texture* Renderer::register_cubemap_hdr(const char* path)
+Texture* Renderer::register_cubemap_hdr(const char* path DEBUG_PARAMETER_DEF(string,gdname))
 {
 	COMM_LOG("hdr irradiance texture register of %s",path);
 	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
 	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_HDR };
 	__Source.source.path = path;
 	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load,p_Texture,__Source,TEXTURE_FORMAT_RGBu11,
-						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue);
+	thread __LoadThread(Texture::load,
+						p_Texture,__Source,TEXTURE_FORMAT_RGBu11,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT
+						DEBUG_PARAMETER(gdname),&m_TextureUploadQueue);
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1831,7 +1841,6 @@ void Renderer::capture_irradiance_map(vec3 position)
 
 	// write buffer image
 	m_Cubebuffer.write_capture("./res/ibl/bake/russia/");
-	m_Cubebuffer.vanish();
 
 	COMM_CNF();
 }

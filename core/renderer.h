@@ -530,13 +530,16 @@ public:
 	void delete_text(lptr<Text> text);
 
 	// textures
-	Texture* register_texture(vec3 colour,TextureFormat format=TEXTURE_FORMAT_RGBA);
-	Texture* register_texture(const char* path,TextureFormat format=TEXTURE_FORMAT_RGBA,
+	Texture* register_texture(vec3 colour DEBUG_PARAMETER_DEF(string,gdname),
+							  TextureFormat format=TEXTURE_FORMAT_RGBA);
+	Texture* register_texture(const char* path DEBUG_PARAMETER_DEF(string,gdname),
+							  TextureFormat format=TEXTURE_FORMAT_RGBA,
 							  TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
 	Material* register_material(Texture* albedo,Texture* normals=nullptr,Texture* materials=nullptr,
 									 Texture* emission=nullptr);
-	Cubemap* register_cubemap_classical(const char* path,TextureFormat=TEXTURE_FORMAT_RGBA);
-	Texture* register_cubemap_hdr(const char* path);
+	Cubemap* register_cubemap_classical(const char* path DEBUG_PARAMETER_DEF(string,gdname),
+										TextureFormat=TEXTURE_FORMAT_RGBA);
+	Texture* register_cubemap_hdr(const char* path DEBUG_PARAMETER_DEF(string,gdname));
 
 	// scene
 	lptr<ShaderPipeline> register_pipeline(const char* vs,const char* fs,TargetResolution tr,

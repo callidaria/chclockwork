@@ -179,18 +179,22 @@ struct TextureDataTuple
 	TextureFormat format;
 	TextureFeatures features;
 	size_t data_count = 1;
+#ifdef DEBUG
+	string name = "Some Texture";
+#endif
 };
 
 class Texture
 {
 public:
 	// data
-	void allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
+	void allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(string,gdname),
+				  TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
 	void register_subtexture(TextureData& data);
 
 	// load
-	static void load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat,
-					 ThreadedQueue<TextureDataTuple>* q);
+	static void load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat
+					 DEBUG_PARAMETER_DEF(string,gdname),ThreadedQueue<TextureDataTuple>* q);
 	void gpu_upload();
 	void gpu_upload(TextureData* data,size_t arrsize=1);
 
@@ -281,7 +285,7 @@ struct Font
 struct GPUPixelBuffer
 {
 	// utility
-	void allocate(u32 wdt,u32 hgt,TextureFormat format,
+	void allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEFAULT_DEF(string,gdname,"Some Atlas"),
 				  TextureFeatures feat=TEXTURE_FEATURE_STANDARD,u32 padding=0);
 	static void load_texture(GPUPixelBuffer* gpb,Rect* pbc,const char* path);
 	static void load_font(GPUPixelBuffer* gpb,Font* font,const char* path,u16 size);
@@ -326,7 +330,8 @@ enum CubemapComponentChannel : u8
 struct Cubemap
 {
 	// utility
-	static void load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q);
+	static void load(Cubemap* cubemap,const char* path,TextureFormat format
+					 DEBUG_PARAMETER_DEF(string,gdname),ThreadedQueue<TextureDataTuple>* q);
 	void load_colour(vec3 colour);
 	void load_YUpLH(const char* path,TextureFormat fmt);
 	void vanish();
