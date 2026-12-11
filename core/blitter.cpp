@@ -39,6 +39,7 @@ inline string _message_emplace_object_names(const VkDebugUtilsMessengerCallbackD
 		__OutMessage += __Message.substr(__Cursor,__Iterator->position()-__Cursor);
 
 		// compare found handle in inner match group with named actor list
+		bool __NoActor = true;
 		u64 __Handle = stoull((*__Iterator)[1].str(),nullptr,16);
 		for (u32 i=0;i<cb->objectCount;i++)
 		{
@@ -46,27 +47,23 @@ inline string _message_emplace_object_names(const VkDebugUtilsMessengerCallbackD
 			if (__Handle==p_RelObject.objectHandle)
 			{
 				__OutMessage += string(LOG_PURPLE);
-				__OutMessage += '<'+string(p_RelObject.pObjectName)+">?("+(*__Iterator)[0].str().c_str()+')';
+				__OutMessage += '<'+string((p_RelObject.pObjectName!=nullptr)?p_RelObject.pObjectName:"noname")
+						+">?("+(*__Iterator)[0].str()+')';
 				__OutMessage += string(cc);
+				__NoActor = false;
 			}
 		}
+
+		// for non-actor hexadecimal handles & numbers, just highlight in log, without naming pattern
+		if (__NoActor) __OutMessage += string(LOG_PURPLE)+(*__Iterator)[0].str()+string(cc);
 
 		// iterate & move string processing cursor
 		__Cursor = __Iterator->position()+__Iterator->length();
 		__Iterator++;
 	}
 
-	/*
-	vector<string> __MessageFragments;
-	split_string(__MessageFragments,__Message,"0x");
-
-	// process hexadecimal fragments
-	string __OutMessage = __MessageFragments[0];
-	for (u32 i=1;i<__MessageFragments.size();i++)
-	{
-		string& p_Fragment = __MessageFragments[i];
-	}
-	*/
+	// append message tail after last match
+	__OutMessage += __Message.substr(__Cursor);
 
 	return __OutMessage;
 }
