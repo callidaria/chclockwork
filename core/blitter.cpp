@@ -21,6 +21,57 @@ const char* __vk_types[SUPPORTED_VULKAN_TYPE_RANGE] = {
 };
 
 /**
+ *	TODO
+ */
+inline string _message_emplace_object_names(const VkDebugUtilsMessengerCallbackDataEXT* cb,const char* cc)
+{
+	if (!cb->objectCount) return cb->pMessage;
+	u32 __Cursor = 0;
+
+	// iterate all lowercase occurences of hexadecimal values in message by simple regex pattern
+	string __Message = cb->pMessage;
+	string __OutMessage = "";
+	std::regex __Rx = std::regex(R"(0x([0-9a-f]+))");
+	std::sregex_iterator __Iterator = std::sregex_iterator(__Message.begin(),__Message.end(),__Rx);
+	while (__Iterator!=std::sregex_iterator())
+	{
+		// message until match should be written
+		__OutMessage += __Message.substr(__Cursor,__Iterator->position()-__Cursor);
+
+		// compare found handle in inner match group with named actor list
+		u64 __Handle = stoull((*__Iterator)[1].str(),nullptr,16);
+		for (u32 i=0;i<cb->objectCount;i++)
+		{
+			const VkDebugUtilsObjectNameInfoEXT& p_RelObject = cb->pObjects[i];
+			if (__Handle==p_RelObject.objectHandle)
+			{
+				__OutMessage += string(LOG_PURPLE);
+				__OutMessage += '<'+string(p_RelObject.pObjectName)+">?("+(*__Iterator)[0].str().c_str()+')';
+				__OutMessage += string(cc);
+			}
+		}
+
+		// iterate & move string processing cursor
+		__Cursor = __Iterator->position()+__Iterator->length();
+		__Iterator++;
+	}
+
+	/*
+	vector<string> __MessageFragments;
+	split_string(__MessageFragments,__Message,"0x");
+
+	// process hexadecimal fragments
+	string __OutMessage = __MessageFragments[0];
+	for (u32 i=1;i<__MessageFragments.size();i++)
+	{
+		string& p_Fragment = __MessageFragments[i];
+	}
+	*/
+
+	return __OutMessage;
+}
+
+/**
  *	vulkan gpu error callback function for validation layers, serving the predefined function signature
  *	\param sev: validation layer message severity
  *	\param type: validation layer message type
@@ -41,12 +92,18 @@ VKAPI_ATTR VkBool32 VKAPI_CALL _gpu_error_callback(VkDebugUtilsMessageSeverityFl
 
 	// error logging
 	if (sev&VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
-		COMM_ERR("[GPU] %s%s%s%s",LOG_BLUE,__ErrType.c_str(),LOG_RED,cb->pMessage)
+	{
+		COMM_ERR("[GPU] %s%s%s%s",LOG_BLUE,__ErrType.c_str(),
+				 LOG_RED,_message_emplace_object_names(cb,LOG_RED).c_str())
+	}
 	else if (sev&VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
-		COMM_MSG(LOG_YELLOW,"[GPU Warning] %s%s%s%s",LOG_BLUE,__ErrType.c_str(),LOG_YELLOW,cb->pMessage)
+	{
+		COMM_MSG(LOG_YELLOW,"[GPU Warning] %s%s%s%s",LOG_BLUE,__ErrType.c_str(),
+				 LOG_YELLOW,_message_emplace_object_names(cb,LOG_YELLOW).c_str())
+	}
 	else return VK_FALSE;
 
-	// related objects
+	// related actors
 	if (!cb->objectCount) return VK_FALSE;
 	COMM_FRG(LOG_RED,"Related Actors: ");
 	for (u32 i=0;i<cb->objectCount;i++)

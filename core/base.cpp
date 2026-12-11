@@ -43,9 +43,9 @@ u8* read_file_binary(const char* path,u32& buffer_size)
  */
 void split_words(vector<string>& words,string& line)
 {
-	std::stringstream stream(line);
-	string word;
-	while (stream>>word) words.push_back(word);
+	std::stringstream __Stream(line);
+	string __Word;
+	while (__Stream>>__Word) words.push_back(__Word);
 }
 
 
