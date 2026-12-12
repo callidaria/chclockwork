@@ -714,7 +714,7 @@ void AnimatedMesh::_rc_transform_interpolation(MeshJoint& joint,mat4& parent_tra
  *	creation of uniform buffer object abstraction
  *	\param shader: shader pipeline, which carries the endpoint description of the draw the ubo will be bound on
  */
-void UniformBufferObject::create(lptr<ShaderPipeline> shader)
+void UniformBufferObject::create(ShaderPipeline* shader)
 {
 	shader->generate_ubo(dsets);
 	uniform.shader = shader;
@@ -799,7 +799,7 @@ void UniformBufferObject::attach_material(Material* material)
  *	\param sp: shader pipeline for batch draw
  *	\param obj_capacity: amount of allowed geometry to register
  */
-void GeometryBatch::assemble(lptr<ShaderPipeline> sp,size_t obj_capacity)
+void GeometryBatch::assemble(ShaderPipeline* sp,size_t obj_capacity)
 {
 	capacity = obj_capacity;
 	objects = (GeometryTuple*)malloc(sizeof(GeometryTuple)*capacity);
@@ -1131,32 +1131,34 @@ Renderer::Renderer()
 
 	// setup default pipelines
 	m_SpritePipeline = register_pipeline(
-			"./shader/vulkan/bin/sprite.vert","./shader/vulkan/bin/sprite.frag",
+			"Sprite","./shader/vulkan/bin/sprite.vert","./shader/vulkan/bin/sprite.frag",
 			TARGET_RESOLUTION_RESULT,RENDER_STAGE_RESULT_ASSEMBLY,SPF_FLIPPED|SPF_BLENDING);
-	m_TextPipeline = register_pipeline("./shader/vulkan/bin/text.vert","./shader/vulkan/bin/text.frag",
+	m_TextPipeline = register_pipeline(
+			"Text","./shader/vulkan/bin/text.vert","./shader/vulkan/bin/text.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_RESULT_ASSEMBLY,SPF_FLIPPED|SPF_BLENDING);
-	m_TargetPipeline = register_pipeline("./shader/vulkan/bin/pbs.vert","./shader/vulkan/bin/pbs.frag",
+	m_TargetPipeline = register_pipeline(
+			"Rendertarget","./shader/vulkan/bin/pbs.vert","./shader/vulkan/bin/pbs.frag",
 			TARGET_RESOLUTION_RESULT,RENDER_STAGE_RESULT_ASSEMBLY,SPF_DEFAULT);
 	// FIXME target depth recording should be unnecessary
 
 	// pipelines, setup for deferred scene processing
 	m_GeometryPassPipeline = register_pipeline(
-			"./shader/vulkan/bin/gpass.vert","./shader/vulkan/bin/gpass.frag",
+			"GPass","./shader/vulkan/bin/gpass.vert","./shader/vulkan/bin/gpass.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT
 		);
 	m_ShadowPassPipeline = register_pipeline(
-			"./shader/vulkan/bin/shadow.vert","./shader/vulkan/bin/shadow.frag",
+			"ShadowPass","./shader/vulkan/bin/shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_SHADOWPROJ,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED
 		);
 
 	// setup development preprocessing pipelines
 #ifdef DEBUG
 	m_IBLDiffusePipeline = register_pipeline(
-			"./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/ibldiff.frag",
+			"IBLDiff","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/ibldiff.frag",
 			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_CUBEMAP_CAPTURE,SPF_DEFAULT
 		);
 	m_IBLSpecularPipeline = register_pipeline(
-			"./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/iblspec.frag",
+			"IBLSpec","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/iblspec.frag",
 			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_CUBEMAP_CAPTURE,SPF_DEFAULT
 		);
 #endif
@@ -1312,7 +1314,7 @@ void Renderer::vanish()
 {
 #ifdef VKBUILD
 	// clean pipelines
-	for (ShaderPipeline& p_ShaderPipeline : m_ShaderPipelines) p_ShaderPipeline.vanish();
+	for (std::pair<const string,ShaderPipeline>& p_Pipeline : m_ShaderPipelines) { p_Pipeline.second.vanish(); }
 	for (GeometryBatch& p_Batch : m_GeometryBatches) p_Batch.vanish();
 	for (GeometryBatch& p_Batch : m_DeferredGeometryBatches) p_Batch.vanish();
 
@@ -1622,13 +1624,14 @@ Texture* Renderer::register_cubemap_hdr(const char* path DEBUG_PARAMETER_DEF(str
  *	\param rs: render stage, the new pipeline will operate within
  *	\param feat: enabled/active features during shader pipeline processing
  *	\returns registered shader pipeline
+ *	TODO amend
  */
-lptr<ShaderPipeline> Renderer::register_pipeline(const char* vs,const char* fs,TargetResolution tr,
-												 RenderStage rs,u32 feat)
+ShaderPipeline* Renderer::register_pipeline(stringv id,const char* vs,const char* fs,TargetResolution tr,
+											RenderStage rs,u32 feat)
 {
 	COMM_LOG_COND(rs>=RENDER_STAGE_COUNT,"no custom pipelines for this stage allowed");
-	m_ShaderPipelines.push_back(ShaderPipeline());
-	lptr<ShaderPipeline> p_Pipeline = std::prev(m_ShaderPipelines.end());
+	ShaderPipeline* p_Pipeline = &(m_ShaderPipelines[string(id)] = ShaderPipeline());
+	DBG_NAME(*p_Pipeline,id);
 	p_Pipeline->assemble(tr,vs,fs,RENDER_STAGES[rs],feat);
 	return p_Pipeline;
 }
@@ -1640,7 +1643,7 @@ lptr<ShaderPipeline> Renderer::register_pipeline(const char* vs,const char* fs,T
  *	\param size: amount of allowed geometry registrations
  *	\returns pointer to created triangle mesh batch
  */
-lptr<GeometryBatch> Renderer::register_geometry_batch(lptr<ShaderPipeline> pipeline,size_t size)
+lptr<GeometryBatch> Renderer::register_geometry_batch(ShaderPipeline* pipeline,size_t size)
 {
 	m_GeometryBatches.push_back({  });
 	lptr<GeometryBatch> p_Batch = std::prev(m_GeometryBatches.end());
@@ -1654,7 +1657,7 @@ lptr<GeometryBatch> Renderer::register_geometry_batch(lptr<ShaderPipeline> pipel
  *	\param pipeline: shader pipeline, handling pixel output for newly created batch
  *	\returns pointer to created particle batch
  */
-lptr<ParticleBatch> Renderer::register_particle_batch(lptr<ShaderPipeline> pipeline)
+lptr<ParticleBatch> Renderer::register_particle_batch(ShaderPipeline* pipeline)
 {
 	m_ParticleBatches.push_back({ .shader = pipeline });
 	lptr<ParticleBatch> p_Batch = std::prev(m_ParticleBatches.end());
@@ -1678,7 +1681,7 @@ lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(size_t size)
  *	\param size: amount of allowed geometry registrations
  *	\returns pointer to created physical mesh batch
  */
-lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(lptr<ShaderPipeline> pipeline,size_t size)
+lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(ShaderPipeline* pipeline,size_t size)
 {
 	m_DeferredGeometryBatches.push_back({  });
 	lptr<GeometryBatch> p_Batch = std::prev(m_DeferredGeometryBatches.end());
@@ -1692,7 +1695,7 @@ lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(lptr<ShaderPipeli
  *	\param pipeline: shader pipeline, handling physical pass for newly created batch
  *	\returns pointer to created physical particle batch
  */
-lptr<ParticleBatch> Renderer::register_deferred_particle_batch(lptr<ShaderPipeline> pipeline)
+lptr<ParticleBatch> Renderer::register_deferred_particle_batch(ShaderPipeline* pipeline)
 {
 	m_DeferredParticleBatches.push_back({ .shader = pipeline });
 	lptr<ParticleBatch> p_Batch = std::prev(m_DeferredParticleBatches.end());
@@ -1718,7 +1721,7 @@ void Renderer::register_shadow_batch(lptr<GeometryBatch> b)
  *	\param b: pointer to casting geometry batch
  *	\param pipeline: pointer to custom shadow pass shader pipeline
  */
-void Renderer::register_shadow_batch(lptr<GeometryBatch> b,lptr<ShaderPipeline> pipeline)
+void Renderer::register_shadow_batch(lptr<GeometryBatch> b,ShaderPipeline* pipeline)
 {
 	// register geometry batch
 	m_ShadowGeometryBatches.push_back({
@@ -1732,7 +1735,7 @@ void Renderer::register_shadow_batch(lptr<GeometryBatch> b,lptr<ShaderPipeline> 
  *	\param b: pointer to casting particle batch
  *	\param pipeline: pointer to custom shadow pass shader pipeline
  */
-void Renderer::register_shadow_batch(lptr<ParticleBatch> b,lptr<ShaderPipeline> pipeline)
+void Renderer::register_shadow_batch(lptr<ParticleBatch> b,ShaderPipeline* pipeline)
 {
 	m_ShadowParticleBatches.push_back({
 			.batch = b,
@@ -1862,17 +1865,24 @@ void Renderer::animate(AnimatedMesh* mesh)
  */
 void Renderer::unload(lptr<GeometryBatch> e)
 {
+	e->vanish();
 	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_GeometryBatches.erase(e);
 	else m_DeferredGeometryBatches.erase(e);
 }
 
 void Renderer::unload(lptr<ParticleBatch> e)
 {
+	e->vanish();
 	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_ParticleBatches.erase(e);
 	else m_DeferredParticleBatches.erase(e);
 }
 
-void Renderer::unload(lptr<ShaderPipeline> e) { m_ShaderPipelines.erase(e); }
+void Renderer::unload_pipeline(stringv e)
+{
+	string __ID = string(e);
+	m_ShaderPipelines[__ID].vanish();
+	m_ShaderPipelines.erase(__ID);
+}
 
 /**
  *	update draw of all registered sprites

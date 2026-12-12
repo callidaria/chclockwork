@@ -135,6 +135,7 @@ struct GPU
 	void objname(VkSampler obj,const char* name);
 	void objname(VkDescriptorSet obj,const char* name);
 	void objname(VkFramebuffer obj,const char* name);
+	void objname(VkPipelineLayout obj,const char* name);
 #endif
 
 	// state

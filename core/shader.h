@@ -275,6 +275,8 @@ public:
 #else
 #endif
 
+	DEBUG_NAME_DEF();
+
 private:
 #ifdef VKBUILD
 	ShaderInterface m_Interface;
@@ -299,7 +301,7 @@ struct ShaderUniformUpload
 	void upload();
 
 	// data
-	lptr<ShaderPipeline> shader;
+	ShaderPipeline* shader;
 	vector<ShaderUniformValue> uploads;
 };
 

@@ -639,6 +639,8 @@ void GPU::objname(VkDescriptorSet obj,const char* name)
 		{ _name_device_object(VK_OBJECT_TYPE_DESCRIPTOR_SET,(u64)obj,name); }
 void GPU::objname(VkFramebuffer obj,const char* name)
 		{ _name_device_object(VK_OBJECT_TYPE_FRAMEBUFFER,(u64)obj,name); }
+void GPU::objname(VkPipelineLayout obj,const char* name)
+		{ _name_device_object(VK_OBJECT_TYPE_PIPELINE_LAYOUT,(u64)obj,name); }
 
 #endif
 

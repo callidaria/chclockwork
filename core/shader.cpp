@@ -1014,6 +1014,7 @@ void ShaderPipeline::assemble(TargetResolution res,const char* vs,const char* fs
 	__LayoutInfo.pPushConstantRanges = p_PushConstantRange;
 	__Result = vkCreatePipelineLayout(g_GPU.gpu,&__LayoutInfo,nullptr,&pipeline_layout);
 	COMM_ERR_COND(__Result!=VK_SUCCESS,"shader layout creation from vs:%s & fs:%s failed",vs,fs);
+	GPU_NAME(pipeline_layout,DEBUG_NAME+" Pipeline Layout");
 
 	// combine pipeline components into final graphics pipeline
 	VkGraphicsPipelineCreateInfo __PipelineInfo = {  };
@@ -1035,6 +1036,7 @@ void ShaderPipeline::assemble(TargetResolution res,const char* vs,const char* fs
 	__PipelineInfo.basePipelineIndex = -1;
 	__Result = vkCreateGraphicsPipelines(g_GPU.gpu,VK_NULL_HANDLE,1,&__PipelineInfo,nullptr,&pipeline);
 	COMM_ERR_COND(__Result!=VK_SUCCESS,"failed to create graphics pipeline");
+	GPU_NAME(pipeline,DEBUG_NAME+" Pipeline");
 	// TODO pipeline cache
 
 	// purge shader binaries & modules from memory after load

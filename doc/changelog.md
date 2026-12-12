@@ -9,6 +9,7 @@
 - improved control over mipmap generation
 - texture buffer staging memory allocation & free optimization
 - new allocation pool system available
+- new id-based renderer component access, all significant llist registration is mapped now
 - engine debugging for vulkan version, now uses explicitly named components in debug mode
 - FIXED: pipelines conform to their render stage, this results in a single pass for n registered pipelines
 

@@ -107,6 +107,7 @@ typedef glm::mat4 mat4;
 
 // basic magic
 typedef std::string string;
+typedef std::string_view stringv;
 typedef std::thread thread;
 /*
 #define clock std::chrono::steady_clock
@@ -293,7 +294,7 @@ static inline f64 profiler_average(RuntimeProfilerData* data)
 
 // debug & gpu object naming
 #define DEBUG_NAME_DEF() string DEBUG_NAME = "noname"
-#define DBG_NAME(s,n) s.DEBUG_NAME = n
+#define DBG_NAME(s,n) (s).DEBUG_NAME = n
 #define GPU_NAME(obj,n) g_GPU.objname(obj,((string)n).c_str());
 
 #else

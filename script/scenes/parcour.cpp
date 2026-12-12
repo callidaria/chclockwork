@@ -7,21 +7,21 @@
 void ParcourParcs::init()
 {
 	// pipelines
-	lptr<ShaderPipeline> __BulbPipeline = g_Renderer.register_pipeline(
-		"./shader/vulkan/bin/bulb.vert","./shader/vulkan/bin/bulb.frag",
+	ShaderPipeline* __BulbPipeline = g_Renderer.register_pipeline(
+			"Lightbulb","./shader/vulkan/bin/bulb.vert","./shader/vulkan/bin/bulb.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT);
-	lptr<ShaderPipeline> __AnimationPipeline = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/animation.vert","./shader/vulkan/bin/gpass.frag",
+	ShaderPipeline* __AnimationPipeline = g_Renderer.register_pipeline(
+			"ParcourAnimation","./shader/vulkan/bin/animation.vert","./shader/vulkan/bin/gpass.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT);
-	lptr<ShaderPipeline> __BulbShadowPipeline = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/bulb_shadow.vert","./shader/vulkan/bin/shadow.frag",
+	ShaderPipeline* __BulbShadowPipeline = g_Renderer.register_pipeline(
+			"LightbulbShadow","./shader/vulkan/bin/bulb_shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
-	lptr<ShaderPipeline> __AnimationShadowPipeline = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/animation_shadow.vert","./shader/vulkan/bin/shadow.frag",
+	ShaderPipeline* __AnimationShadowPipeline = g_Renderer.register_pipeline(
+			"ParcAnimShadow","./shader/vulkan/bin/animation_shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
-	lptr<ShaderPipeline> __CubemapPipeline = g_Renderer.register_pipeline(
+	ShaderPipeline* __CubemapPipeline = g_Renderer.register_pipeline(
 			//"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
-			"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
+			"Cubemap","./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches

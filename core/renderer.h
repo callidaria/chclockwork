@@ -396,7 +396,7 @@ struct UniformBufferObject
 {
 	// utility
 	// setup
-	void create(lptr<ShaderPipeline> shader);
+	void create(ShaderPipeline* shader);
 	void bind();
 
 	// update
@@ -433,7 +433,7 @@ struct GeometryTuple
 struct GeometryBatch
 {
 	// utility
-	void assemble(lptr<ShaderPipeline> sp,size_t obj_capacity);
+	void assemble(ShaderPipeline* sp,size_t obj_capacity);
 	GeometryTuple* add_geometry(Mesh& mesh);
 	GeometryTuple* add_geometry(AnimatedMesh& mesh);
 	GeometryTuple* add_geometry(void* verts,size_t vsize,size_t ssize);
@@ -445,7 +445,7 @@ struct GeometryBatch
 	// data
 	VertexArray vao;
 	VertexBuffer vbo;
-	lptr<ShaderPipeline> shader;
+	ShaderPipeline* shader;
 	GeometryTuple* objects;
 	vector<AnimatedMesh*> anim_meshes;
 	vector<f32> geometry;
@@ -478,7 +478,7 @@ struct ParticleBatch
 	VertexArray vao;
 	VertexBuffer vbo;
 	VertexBuffer ibo;
-	lptr<ShaderPipeline> shader;
+	ShaderPipeline* shader;
 	vector<f32> geometry;
 	void* imem;
 	UniformBufferObject ubo;
@@ -494,7 +494,7 @@ struct ShadowGeometryBatch
 {
 	void render();
 	lptr<GeometryBatch> batch;
-	lptr<ShaderPipeline> shader;
+	ShaderPipeline* shader;
 };
 
 // combines previously registered particle batch with alternate shadow shader, appropriate for particles
@@ -502,7 +502,7 @@ struct ShadowParticleBatch
 {
 	void render();
 	lptr<ParticleBatch> batch;
-	lptr<ShaderPipeline> shader;
+	ShaderPipeline* shader;
 };
 
 
@@ -544,18 +544,18 @@ public:
 	Texture* register_cubemap_hdr(const char* path DEBUG_PARAMETER_DEF(string,gdname));
 
 	// scene
-	lptr<ShaderPipeline> register_pipeline(const char* vs,const char* fs,TargetResolution tr,
+	ShaderPipeline* register_pipeline(stringv id,const char* vs,const char* fs,TargetResolution tr,
 										   RenderStage rs,u32 feat);
-	lptr<GeometryBatch> register_geometry_batch(lptr<ShaderPipeline> pipeline,size_t size);
-	lptr<ParticleBatch> register_particle_batch(lptr<ShaderPipeline> pipeline);
+	lptr<GeometryBatch> register_geometry_batch(ShaderPipeline* pipeline,size_t size);
+	lptr<ParticleBatch> register_particle_batch(ShaderPipeline* pipeline);
 	lptr<GeometryBatch> register_deferred_geometry_batch(size_t size);
-	lptr<GeometryBatch> register_deferred_geometry_batch(lptr<ShaderPipeline> pipeline,size_t size);
-	lptr<ParticleBatch> register_deferred_particle_batch(lptr<ShaderPipeline> pipeline);
+	lptr<GeometryBatch> register_deferred_geometry_batch(ShaderPipeline* pipeline,size_t size);
+	lptr<ParticleBatch> register_deferred_particle_batch(ShaderPipeline* pipeline);
 
 	// shadow projection
 	void register_shadow_batch(lptr<GeometryBatch> b);
-	void register_shadow_batch(lptr<GeometryBatch> b,lptr<ShaderPipeline> pipeline);
-	void register_shadow_batch(lptr<ParticleBatch> b,lptr<ShaderPipeline> pipeline);
+	void register_shadow_batch(lptr<GeometryBatch> b,ShaderPipeline* pipeline);
+	void register_shadow_batch(lptr<ParticleBatch> b,ShaderPipeline* pipeline);
 
 	// lighting
 	SunLight* add_sunlight(vec3 position,vec3 colour,f32 intensity,bool shadow_source=false);
@@ -568,7 +568,7 @@ public:
 	// unload overloading
 	void unload(lptr<GeometryBatch> e);
 	void unload(lptr<ParticleBatch> e);
-	void unload(lptr<ShaderPipeline> e);
+	void unload_pipeline(stringv id);
 
 private:
 	// pipeline steps
@@ -622,15 +622,15 @@ private:
 	vector<AnimatedMesh*> m_AnimatingMeshes;
 
 	// pipelines
-	list<ShaderPipeline> m_ShaderPipelines;
-	lptr<ShaderPipeline> m_SpritePipeline;
-	lptr<ShaderPipeline> m_TextPipeline;
-	lptr<ShaderPipeline> m_TargetPipeline;
-	lptr<ShaderPipeline> m_GeometryPassPipeline;
-	lptr<ShaderPipeline> m_ShadowPassPipeline;
+	map<string,ShaderPipeline> m_ShaderPipelines;
+	ShaderPipeline* m_SpritePipeline;
+	ShaderPipeline* m_TextPipeline;
+	ShaderPipeline* m_TargetPipeline;
+	ShaderPipeline* m_GeometryPassPipeline;
+	ShaderPipeline* m_ShadowPassPipeline;
 #ifdef DEBUG
-	lptr<ShaderPipeline> m_IBLDiffusePipeline;
-	lptr<ShaderPipeline> m_IBLSpecularPipeline;
+	ShaderPipeline* m_IBLDiffusePipeline;
+	ShaderPipeline* m_IBLSpecularPipeline;
 #endif
 
 	// batches
