@@ -404,7 +404,7 @@ void TextureData::vanish()
  */
 void TextureDataTuple::gpu_upload()
 {
-	texture->allocate(data[0].width,data[0].height,format,string("Texture Test Display"),features);
+	texture->allocate(data[0].width,data[0].height,format DEBUG_PARAMETER(name),features);
 	texture->transition_texture_transfer();
 	texture->gpu_upload(data,data_count);
 	Texture::TEXTURE_DATA_MEMORY_POOL.free_memory(data);

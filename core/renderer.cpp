@@ -1645,6 +1645,7 @@ lptr<GeometryBatch> Renderer::register_geometry_batch(lptr<ShaderPipeline> pipel
 	m_GeometryBatches.push_back({  });
 	lptr<GeometryBatch> p_Batch = std::prev(m_GeometryBatches.end());
 	p_Batch->assemble(pipeline,size);
+	p_Batch->rstage = RENDER_STAGE_FORWARD_DRAW;
 	return p_Batch;
 }
 
@@ -1656,7 +1657,9 @@ lptr<GeometryBatch> Renderer::register_geometry_batch(lptr<ShaderPipeline> pipel
 lptr<ParticleBatch> Renderer::register_particle_batch(lptr<ShaderPipeline> pipeline)
 {
 	m_ParticleBatches.push_back({ .shader = pipeline });
-	return std::prev(m_ParticleBatches.end());
+	lptr<ParticleBatch> p_Batch = std::prev(m_ParticleBatches.end());
+	p_Batch->rstage = RENDER_STAGE_FORWARD_DRAW;
+	return p_Batch;
 }
 
 /**
@@ -1666,10 +1669,7 @@ lptr<ParticleBatch> Renderer::register_particle_batch(lptr<ShaderPipeline> pipel
  */
 lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(size_t size)
 {
-	m_DeferredGeometryBatches.push_back({  });
-	lptr<GeometryBatch> p_Batch = std::prev(m_DeferredGeometryBatches.end());
-	p_Batch->assemble(m_GeometryPassPipeline,size);
-	return p_Batch;
+	return register_deferred_geometry_batch(m_GeometryPassPipeline,size);
 }
 
 /**
@@ -1683,6 +1683,7 @@ lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(lptr<ShaderPipeli
 	m_DeferredGeometryBatches.push_back({  });
 	lptr<GeometryBatch> p_Batch = std::prev(m_DeferredGeometryBatches.end());
 	p_Batch->assemble(pipeline,size);
+	p_Batch->rstage = RENDER_STAGE_GEOMETRY_PASS;
 	return p_Batch;
 }
 
@@ -1694,7 +1695,9 @@ lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(lptr<ShaderPipeli
 lptr<ParticleBatch> Renderer::register_deferred_particle_batch(lptr<ShaderPipeline> pipeline)
 {
 	m_DeferredParticleBatches.push_back({ .shader = pipeline });
-	return std::prev(m_DeferredParticleBatches.end());
+	lptr<ParticleBatch> p_Batch = std::prev(m_DeferredParticleBatches.end());
+	p_Batch->rstage = RENDER_STAGE_GEOMETRY_PASS;
+	return p_Batch;
 }
 
 /**
@@ -1853,6 +1856,23 @@ void Renderer::animate(AnimatedMesh* mesh)
 {
 	m_AnimatingMeshes.push_back(mesh);
 }
+
+/**
+ *	TODO
+ */
+void Renderer::unload(lptr<GeometryBatch> e)
+{
+	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_GeometryBatches.erase(e);
+	else m_DeferredGeometryBatches.erase(e);
+}
+
+void Renderer::unload(lptr<ParticleBatch> e)
+{
+	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_ParticleBatches.erase(e);
+	else m_DeferredParticleBatches.erase(e);
+}
+
+void Renderer::unload(lptr<ShaderPipeline> e) { m_ShaderPipelines.erase(e); }
 
 /**
  *	update draw of all registered sprites

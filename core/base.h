@@ -285,12 +285,15 @@ static inline f64 profiler_average(RuntimeProfilerData* data)
 #define PROF_STP(d) profiler_tick(&d);
 #define PROF_SHW(d) printf("%sprofiler: %12fms | %s%s\n",LOG_BLUE,profiler_average(&d),d.name,LOG_CLEAR);
 
-// debug compile exclusive parameter pass
+// debug compile exclusive parameter pass & data definition
+#define DEBUG_ATTRIBUTE_DEF(t,n) t n
 #define DEBUG_PARAMETER_DEF(t,n) ,t n
 #define DEBUG_PARAMETER_DEFAULT_DEF(t,n,v) ,t n=v
 #define DEBUG_PARAMETER(n) ,n
 
-// gpu debug object naming
+// debug & gpu object naming
+#define DEBUG_NAME_DEF() string DEBUG_NAME = "noname"
+#define DBG_NAME(s,n) s.DEBUG_NAME = n
 #define GPU_NAME(obj,n) g_GPU.objname(obj,((string)n).c_str());
 
 #else
@@ -315,9 +318,12 @@ static inline f64 profiler_average(RuntimeProfilerData* data)
 #define PROF_STA(d)
 #define PROF_STP(d)
 #define PROF_SHW(d)
+#define DEBUG_ATTRIBUTE_DEF(t,n)
 #define DEBUG_PARAMETER_DEF(t,n)
 #define DEBUG_PARAMETER_DEFAULT_DEF(t,n,v)
 #define DEBUG_PARAMETER(n)
+#define DEBUG_NAME_DEF()
+#define DBG_NAME(s,n)
 #define GPU_NAME(obj,n)
 
 #endif

@@ -454,6 +454,7 @@ struct GeometryBatch
 	//u32 element_cursor = 0;
 	u32 offset_cursor = 0;
 	size_t count = 0,capacity;
+	RenderStage rstage;
 };
 // TODO utilize an element buffer later, careful when restructuring! anim geometry is straightforward though
 // FIXME question: why should the geometry buffer info stay in memory after calling load()?
@@ -485,6 +486,7 @@ struct ParticleBatch
 	size_t ibo_data_size;
 	u32 vertex_count;
 	u32 active_particles = 0;
+	RenderStage rstage;
 };
 
 // combines previously registered geometry batch with alternate shadow shader, appropriate for geometry
@@ -563,6 +565,11 @@ public:
 	// animation
 	void animate(AnimatedMesh* mesh);
 
+	// unload overloading
+	void unload(lptr<GeometryBatch> e);
+	void unload(lptr<ParticleBatch> e);
+	void unload(lptr<ShaderPipeline> e);
+
 private:
 	// pipeline steps
 	void _update_sprites();
@@ -615,12 +622,12 @@ private:
 	vector<AnimatedMesh*> m_AnimatingMeshes;
 
 	// pipelines
+	list<ShaderPipeline> m_ShaderPipelines;
 	lptr<ShaderPipeline> m_SpritePipeline;
 	lptr<ShaderPipeline> m_TextPipeline;
 	lptr<ShaderPipeline> m_TargetPipeline;
 	lptr<ShaderPipeline> m_GeometryPassPipeline;
 	lptr<ShaderPipeline> m_ShadowPassPipeline;
-	list<ShaderPipeline> m_ShaderPipelines;
 #ifdef DEBUG
 	lptr<ShaderPipeline> m_IBLDiffusePipeline;
 	lptr<ShaderPipeline> m_IBLSpecularPipeline;
