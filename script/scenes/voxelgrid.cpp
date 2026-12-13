@@ -23,7 +23,7 @@ void RoomVoxels::init(Font* font)
 	ShaderPipeline* __RoomShader = g_Renderer.register_pipeline(
 			"VoxelRoom","./shader/vulkan/bin/voxelgrid.vert","./shader/vulkan/bin/voxelgrid.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_DEFAULT);
-	lptr<ParticleBatch> __RoomBatch = g_Renderer.register_particle_batch(__RoomShader);
+	ParticleBatch* __RoomBatch = g_Renderer.register_particle_batch("RoomVoxels",__RoomShader);
 
 	// load room
 	Mesh __RoomMesh = Mesh("./res/private/test.obj");

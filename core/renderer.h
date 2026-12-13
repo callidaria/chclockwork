@@ -454,6 +454,7 @@ struct GeometryBatch
 	//u32 element_cursor = 0;
 	u32 offset_cursor = 0;
 	size_t count = 0,capacity;
+	string rkey;
 	RenderStage rstage;
 };
 // TODO utilize an element buffer later, careful when restructuring! anim geometry is straightforward though
@@ -486,6 +487,7 @@ struct ParticleBatch
 	size_t ibo_data_size;
 	u32 vertex_count;
 	u32 active_particles = 0;
+	string rkey;
 	RenderStage rstage;
 };
 
@@ -493,7 +495,7 @@ struct ParticleBatch
 struct ShadowGeometryBatch
 {
 	void render();
-	lptr<GeometryBatch> batch;
+	GeometryBatch* batch;
 	ShaderPipeline* shader;
 };
 
@@ -501,7 +503,7 @@ struct ShadowGeometryBatch
 struct ShadowParticleBatch
 {
 	void render();
-	lptr<ParticleBatch> batch;
+	ParticleBatch* batch;
 	ShaderPipeline* shader;
 };
 
@@ -546,16 +548,16 @@ public:
 	// scene
 	ShaderPipeline* register_pipeline(stringv id,const char* vs,const char* fs,TargetResolution tr,
 										   RenderStage rs,u32 feat);
-	lptr<GeometryBatch> register_geometry_batch(ShaderPipeline* pipeline,size_t size);
-	lptr<ParticleBatch> register_particle_batch(ShaderPipeline* pipeline);
-	lptr<GeometryBatch> register_deferred_geometry_batch(size_t size);
-	lptr<GeometryBatch> register_deferred_geometry_batch(ShaderPipeline* pipeline,size_t size);
-	lptr<ParticleBatch> register_deferred_particle_batch(ShaderPipeline* pipeline);
+	GeometryBatch* register_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size);
+	ParticleBatch* register_particle_batch(stringv id,ShaderPipeline* pipeline);
+	GeometryBatch* register_deferred_geometry_batch(stringv id,size_t size);
+	GeometryBatch* register_deferred_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size);
+	ParticleBatch* register_deferred_particle_batch(stringv id,ShaderPipeline* pipeline);
 
 	// shadow projection
-	void register_shadow_batch(lptr<GeometryBatch> b);
-	void register_shadow_batch(lptr<GeometryBatch> b,ShaderPipeline* pipeline);
-	void register_shadow_batch(lptr<ParticleBatch> b,ShaderPipeline* pipeline);
+	void register_shadow_batch(GeometryBatch* b);
+	void register_shadow_batch(GeometryBatch* b,ShaderPipeline* pipeline);
+	void register_shadow_batch(ParticleBatch* b,ShaderPipeline* pipeline);
 
 	// lighting
 	SunLight* add_sunlight(vec3 position,vec3 colour,f32 intensity,bool shadow_source=false);
@@ -566,9 +568,9 @@ public:
 	void animate(AnimatedMesh* mesh);
 
 	// unload overloading
-	void unload(lptr<GeometryBatch> e);
-	void unload(lptr<ParticleBatch> e);
-	void unload_pipeline(stringv id);
+	void unload(GeometryBatch* e);
+	void unload(ParticleBatch* e);
+	void unload(ShaderPipeline* e);
 
 private:
 	// pipeline steps
@@ -634,10 +636,10 @@ private:
 #endif
 
 	// batches
-	list<GeometryBatch> m_GeometryBatches;
-	list<ParticleBatch> m_ParticleBatches;
-	list<GeometryBatch> m_DeferredGeometryBatches;
-	list<ParticleBatch> m_DeferredParticleBatches;
+	map<string,GeometryBatch> m_GeometryBatches;
+	map<string,ParticleBatch> m_ParticleBatches;
+	map<string,GeometryBatch> m_DeferredGeometryBatches;
+	map<string,ParticleBatch> m_DeferredParticleBatches;
 
 	// uniform buffer
 	DescriptorSetMemory m_GlobalDescriptorSet;

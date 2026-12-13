@@ -1228,15 +1228,18 @@ Renderer::Renderer()
  */
 void Renderer::precalculate()
 {
+	// calculate animation key interpolations
 	for (AnimatedMesh* p_Mesh : m_AnimatingMeshes) p_Mesh->animate();
-	for (GeometryBatch& p_Batch : m_GeometryBatches)
+
+	// update animation data in geometry batches
+	for (std::pair<const string,GeometryBatch>& p_Batch : m_GeometryBatches)
 	{
-		for (AnimatedMesh* p_Mesh : p_Batch.anim_meshes)
+		for (AnimatedMesh* p_Mesh : p_Batch.second.anim_meshes)
 			p_Mesh->update();
 	}
-	for (GeometryBatch& p_Batch : m_DeferredGeometryBatches)
+	for (std::pair<const string,GeometryBatch>& p_Batch : m_DeferredGeometryBatches)
 	{
-		for (AnimatedMesh* p_Mesh : p_Batch.anim_meshes)
+		for (AnimatedMesh* p_Mesh : p_Batch.second.anim_meshes)
 			p_Mesh->update();
 	}
 }
@@ -1257,10 +1260,10 @@ inline void _update_shadow(list<ShadowGeometryBatch>& gb,list<ShadowParticleBatc
  *	\param gb: registered geometry batches for this purpose
  *	\param pb: registered particle batches for this purpose
  */
-inline void _update_geometry(list<GeometryBatch>& gb,list<ParticleBatch>& pb)
+inline void _update_geometry(map<string,GeometryBatch>& gb,map<string,ParticleBatch>& pb)
 {
-	for (GeometryBatch& p_GB : gb) p_GB.render();
-	for (ParticleBatch& p_PB : pb) p_PB.render();
+	for (std::pair<const string,GeometryBatch> p_GB : gb) p_GB.second.render();
+	for (std::pair<const string,ParticleBatch> p_PB : pb) p_PB.second.render();
 }
 
 /**
@@ -1314,9 +1317,14 @@ void Renderer::vanish()
 {
 #ifdef VKBUILD
 	// clean pipelines
-	for (std::pair<const string,ShaderPipeline>& p_Pipeline : m_ShaderPipelines) { p_Pipeline.second.vanish(); }
-	for (GeometryBatch& p_Batch : m_GeometryBatches) p_Batch.vanish();
-	for (GeometryBatch& p_Batch : m_DeferredGeometryBatches) p_Batch.vanish();
+	for (std::pair<const string,ShaderPipeline>& p_Pipeline : m_ShaderPipelines) p_Pipeline.second.vanish();
+
+	// clean batches
+	// there is no vanish call for particle batches, because all that happens during that is free of vbo & ibo.
+	// this is only a pseudo-free, marking preallocated memory segments from the vbo memory pool as released.
+	// for the final cleanup, this is not necessary, the entire memory pool is removed as one anyway
+	for (std::pair<const string,GeometryBatch>& p_Batch : m_GeometryBatches) p_Batch.second.vanish();
+	for (std::pair<const string,GeometryBatch>& p_Batch : m_DeferredGeometryBatches) p_Batch.second.vanish();
 
 	// clean framebuffers
 	m_Cubebuffer.vanish();
@@ -1630,8 +1638,8 @@ ShaderPipeline* Renderer::register_pipeline(stringv id,const char* vs,const char
 											RenderStage rs,u32 feat)
 {
 	COMM_LOG_COND(rs>=RENDER_STAGE_COUNT,"no custom pipelines for this stage allowed");
-	ShaderPipeline* p_Pipeline = &(m_ShaderPipelines[string(id)] = ShaderPipeline());
-	DBG_NAME(*p_Pipeline,id);
+	string __ID = (string)id;
+	ShaderPipeline* p_Pipeline = &(m_ShaderPipelines[__ID] = ShaderPipeline(__ID));
 	p_Pipeline->assemble(tr,vs,fs,RENDER_STAGES[rs],feat);
 	return p_Pipeline;
 }
@@ -1642,13 +1650,16 @@ ShaderPipeline* Renderer::register_pipeline(stringv id,const char* vs,const char
  *	\param pipeline: shader pipeline, handling pixel output for newly created batch
  *	\param size: amount of allowed geometry registrations
  *	\returns pointer to created triangle mesh batch
+ *	TODO amend
  */
-lptr<GeometryBatch> Renderer::register_geometry_batch(ShaderPipeline* pipeline,size_t size)
+GeometryBatch* Renderer::register_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size)
 {
-	m_GeometryBatches.push_back({  });
-	lptr<GeometryBatch> p_Batch = std::prev(m_GeometryBatches.end());
+	string __ID = (string)id;
+	GeometryBatch* p_Batch = &(m_GeometryBatches[__ID] = {
+			.rkey = __ID,
+			.rstage = RENDER_STAGE_FORWARD_DRAW
+		});
 	p_Batch->assemble(pipeline,size);
-	p_Batch->rstage = RENDER_STAGE_FORWARD_DRAW;
 	return p_Batch;
 }
 
@@ -1656,12 +1667,16 @@ lptr<GeometryBatch> Renderer::register_geometry_batch(ShaderPipeline* pipeline,s
  *	register particle batch
  *	\param pipeline: shader pipeline, handling pixel output for newly created batch
  *	\returns pointer to created particle batch
+ *	TODO amend
  */
-lptr<ParticleBatch> Renderer::register_particle_batch(ShaderPipeline* pipeline)
+ParticleBatch* Renderer::register_particle_batch(stringv id,ShaderPipeline* pipeline)
 {
-	m_ParticleBatches.push_back({ .shader = pipeline });
-	lptr<ParticleBatch> p_Batch = std::prev(m_ParticleBatches.end());
-	p_Batch->rstage = RENDER_STAGE_FORWARD_DRAW;
+	string __ID = (string)id;
+	ParticleBatch* p_Batch = &(m_ParticleBatches[__ID] = {
+			.shader = pipeline,
+			.rkey = __ID,
+			.rstage = RENDER_STAGE_FORWARD_DRAW,
+		});
 	return p_Batch;
 }
 
@@ -1669,10 +1684,11 @@ lptr<ParticleBatch> Renderer::register_particle_batch(ShaderPipeline* pipeline)
  *	register phyiscal mesh batch with standard geometry pass shader
  *	\param size: amount of allowed geometry registrations
  *	\returns pointer to created physical mesh batch
+ *	TODO amend
  */
-lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(size_t size)
+GeometryBatch* Renderer::register_deferred_geometry_batch(stringv id,size_t size)
 {
-	return register_deferred_geometry_batch(m_GeometryPassPipeline,size);
+	return register_deferred_geometry_batch(id,m_GeometryPassPipeline,size);
 }
 
 /**
@@ -1680,13 +1696,16 @@ lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(size_t size)
  *	\param pipeline: shader pipeline, handling physical pass for newly created batch
  *	\param size: amount of allowed geometry registrations
  *	\returns pointer to created physical mesh batch
+ *	TODO amend
  */
-lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(ShaderPipeline* pipeline,size_t size)
+GeometryBatch* Renderer::register_deferred_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size)
 {
-	m_DeferredGeometryBatches.push_back({  });
-	lptr<GeometryBatch> p_Batch = std::prev(m_DeferredGeometryBatches.end());
+	string __ID = (string)id;
+	GeometryBatch* p_Batch = &(m_DeferredGeometryBatches[__ID] = {
+			.rkey = __ID,
+			.rstage = RENDER_STAGE_GEOMETRY_PASS
+		});
 	p_Batch->assemble(pipeline,size);
-	p_Batch->rstage = RENDER_STAGE_GEOMETRY_PASS;
 	return p_Batch;
 }
 
@@ -1694,12 +1713,16 @@ lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(ShaderPipeline* p
  *	register phyiscal particle batch
  *	\param pipeline: shader pipeline, handling physical pass for newly created batch
  *	\returns pointer to created physical particle batch
+ *	TODO amend
  */
-lptr<ParticleBatch> Renderer::register_deferred_particle_batch(ShaderPipeline* pipeline)
+ParticleBatch* Renderer::register_deferred_particle_batch(stringv id,ShaderPipeline* pipeline)
 {
-	m_DeferredParticleBatches.push_back({ .shader = pipeline });
-	lptr<ParticleBatch> p_Batch = std::prev(m_DeferredParticleBatches.end());
-	p_Batch->rstage = RENDER_STAGE_GEOMETRY_PASS;
+	string __ID = (string)id;
+	ParticleBatch* p_Batch = &(m_DeferredParticleBatches[__ID] = {
+			.shader = pipeline,
+			.rkey = __ID,
+			.rstage = RENDER_STAGE_GEOMETRY_PASS,
+		});
 	return p_Batch;
 }
 
@@ -1707,7 +1730,7 @@ lptr<ParticleBatch> Renderer::register_deferred_particle_batch(ShaderPipeline* p
  *	allow a geometry batch to cast shadows onto the scene
  *	\param b: pointer to casting geometry batch
  */
-void Renderer::register_shadow_batch(lptr<GeometryBatch> b)
+void Renderer::register_shadow_batch(GeometryBatch* b)
 {
 	// register geometry batch
 	m_ShadowGeometryBatches.push_back({
@@ -1721,7 +1744,7 @@ void Renderer::register_shadow_batch(lptr<GeometryBatch> b)
  *	\param b: pointer to casting geometry batch
  *	\param pipeline: pointer to custom shadow pass shader pipeline
  */
-void Renderer::register_shadow_batch(lptr<GeometryBatch> b,ShaderPipeline* pipeline)
+void Renderer::register_shadow_batch(GeometryBatch* b,ShaderPipeline* pipeline)
 {
 	// register geometry batch
 	m_ShadowGeometryBatches.push_back({
@@ -1735,7 +1758,7 @@ void Renderer::register_shadow_batch(lptr<GeometryBatch> b,ShaderPipeline* pipel
  *	\param b: pointer to casting particle batch
  *	\param pipeline: pointer to custom shadow pass shader pipeline
  */
-void Renderer::register_shadow_batch(lptr<ParticleBatch> b,ShaderPipeline* pipeline)
+void Renderer::register_shadow_batch(ParticleBatch* b,ShaderPipeline* pipeline)
 {
 	m_ShadowParticleBatches.push_back({
 			.batch = b,
@@ -1863,25 +1886,25 @@ void Renderer::animate(AnimatedMesh* mesh)
 /**
  *	TODO
  */
-void Renderer::unload(lptr<GeometryBatch> e)
+void Renderer::unload(GeometryBatch* e)
 {
 	e->vanish();
-	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_GeometryBatches.erase(e);
-	else m_DeferredGeometryBatches.erase(e);
+	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_GeometryBatches.erase(e->rkey);
+	else m_DeferredGeometryBatches.erase(e->rkey);
 }
 
-void Renderer::unload(lptr<ParticleBatch> e)
+void Renderer::unload(ParticleBatch* e)
 {
 	e->vanish();
-	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_ParticleBatches.erase(e);
-	else m_DeferredParticleBatches.erase(e);
+	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_ParticleBatches.erase(e->rkey);
+	else m_DeferredParticleBatches.erase(e->rkey);
 }
+// TODO also automatically unload references to the passed batch in shadow batch tuple
 
-void Renderer::unload_pipeline(stringv e)
+void Renderer::unload(ShaderPipeline* e)
 {
-	string __ID = string(e);
-	m_ShaderPipelines[__ID].vanish();
-	m_ShaderPipelines.erase(__ID);
+	e->vanish();
+	m_ShaderPipelines.erase(e->rkey);
 }
 
 /**
@@ -1950,12 +1973,13 @@ void Renderer::_update_uniforms()
 	m_TextUBO.update();
 
 	// iterate registered geometry batches for uniform updates
-	for (GeometryBatch& p_Batch : m_GeometryBatches) p_Batch.update();
-	for (GeometryBatch& p_Batch : m_DeferredGeometryBatches) p_Batch.update();
+	for (std::pair<const string,GeometryBatch>& p_Batch : m_GeometryBatches) p_Batch.second.update();
+	for (std::pair<const string,GeometryBatch>& p_Batch : m_DeferredGeometryBatches) p_Batch.second.update();
 
 	// iterate registered geometry batches for uniform updates
-	for (ParticleBatch& p_Batch : m_ParticleBatches) p_Batch.update_uniform();
-	for (ParticleBatch& p_Batch : m_DeferredParticleBatches) p_Batch.update_uniform();
+	for (std::pair<const string,ParticleBatch>& p_Batch : m_ParticleBatches) p_Batch.second.update_uniform();
+	for (std::pair<const string,ParticleBatch>& p_Batch : m_DeferredParticleBatches)
+		p_Batch.second.update_uniform();
 }
 
 /**

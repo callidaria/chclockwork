@@ -10,7 +10,7 @@ void Lightmap::irradiance_capture()
 	ShaderPipeline* __Pipeline = g_Renderer.register_pipeline(
 			"CubemapProj","./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_CUBEMAP_CAPTURE,SPF_FLIPPED);
-	lptr<GeometryBatch> __Batch = g_Renderer.register_geometry_batch(__Pipeline,1);
+	GeometryBatch* __Batch = g_Renderer.register_geometry_batch("ForwardIrradiance",__Pipeline,1);
 
 	// capture subject
 	GeometryTuple* __CubemapBox = __Batch->add_geometry(Mesh::CUBEMAP_CUBE,CUBEMAP_CUBE_VERTEX_LENGTH,
@@ -35,6 +35,6 @@ void Lightmap::irradiance_capture()
 
 	// cleanup
 	g_Renderer.unload(__Batch);
-	g_Renderer.unload_pipeline("CubemapProj");
+	g_Renderer.unload(__Pipeline);
 	__Cubemap.vanish();
 }

@@ -25,10 +25,10 @@ void ParcourParcs::init()
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches
-	lptr<GeometryBatch> __EnviroBatch = g_Renderer.register_deferred_geometry_batch(4);
-	lptr<ParticleBatch> __BulbBatch = g_Renderer.register_deferred_particle_batch(__BulbPipeline);
-	m_AnimBatch = g_Renderer.register_deferred_geometry_batch(__AnimationPipeline,1);
-	lptr<GeometryBatch> __CubemapBatch = g_Renderer.register_geometry_batch(__CubemapPipeline,1);
+	GeometryBatch* __EnviroBatch = g_Renderer.register_deferred_geometry_batch("ParcourEnvironment",4);
+	ParticleBatch* __BulbBatch = g_Renderer.register_deferred_particle_batch("ParcourLightbulb",__BulbPipeline);
+	m_AnimBatch = g_Renderer.register_deferred_geometry_batch("DudeAnimation",__AnimationPipeline,1);
+	GeometryBatch* __CubemapBatch = g_Renderer.register_geometry_batch("ParcourCubemap",__CubemapPipeline,1);
 
 	// setup geometry batch
 	GeometryTuple* __Floor = __EnviroBatch->add_geometry(Mesh::CUBE);
