@@ -483,6 +483,10 @@ private:
 	size_t m_FullSize;
 };
 
+
+// ----------------------------------------------------------------------------------------------------
+// Memory Pool
+
 template<typename T> class MemoryPool
 {
 public:
@@ -539,6 +543,77 @@ private:
 	T* m_MEM;
 	map<T*,size_t> m_LUT;
 	std::mutex m_Mutex;
+};
+
+
+// ----------------------------------------------------------------------------------------------------
+// Findable Registry Entries with Constant Pointers
+
+template<typename K,T> class Registry
+{
+public:
+
+	/**
+	 *	TODO
+	 */
+	inline Registry(size_t size)
+		: m_Size(size)
+	{
+		m_MEM = (T*)malloc(size*sizeof(T));
+		active_memory.reserve(size);
+		lut.reserve(size);
+		m_MemorySignature = BitwiseWords(size);
+		m_SizeInv = 1.f/sizeof(T);
+	}
+
+	/**
+	 *	TODO
+	 */
+	inline ~Registry()
+	{
+		free(m_MEM);
+		m_MemorySignature.vanish();
+	}
+
+	/**
+	 *	TODO
+	 */
+	inline T* register(K key,T val)
+	{
+		// TODO check key overlap & one-too-many value insertions (in debug only)
+		size_t i = 0;
+		while (!m_MemorySignature[i]) i++;
+		T* __Memory = T+i;
+		active_memory.push_back(__Memory);
+		lut[key] = __Memory;
+		m_MemorySignature.set(i);
+		*__Memory = val;
+		return __Memory;
+	}
+
+	/**
+	 *	TODO
+	 */
+	inline T* deregister(K key)
+	{
+		T* __Ptr = lut[key];
+		size_t __Index = (ptr-m_MEM)*m_SizeInv;
+		size_t i = 0;
+		while (active_memory[i]!=__Ptr) i++;
+		active_memory[i] = active_memory[active_memory.size()-1];
+		active_memory.pop_back();
+		lut.erase(key);
+		m_MemorySignature.unset(__Index);
+	}
+
+public:
+	vector<T*> active_memory;	// iteration
+	map<K,T*> lut;				// key lookup
+
+private:
+	T* m_MEM;
+	BitwiseWords m_MemorySignature;  // next free
+	f32 m_SizeInv;
 };
 
 

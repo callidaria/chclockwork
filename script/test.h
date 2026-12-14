@@ -33,7 +33,6 @@ private:
 
 	// self reference
 	lptr<UpdateRoutine> m_Self;
-	u32 m_First = 4;
 };
 
 
