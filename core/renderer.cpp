@@ -1232,14 +1232,14 @@ void Renderer::precalculate()
 	for (AnimatedMesh* p_Mesh : m_AnimatingMeshes) p_Mesh->animate();
 
 	// update animation data in geometry batches
-	for (std::pair<const string,GeometryBatch>& p_Batch : m_GeometryBatches)
+	for (GeometryBatch* p_Batch : m_GeometryBatches)
 	{
-		for (AnimatedMesh* p_Mesh : p_Batch.second.anim_meshes)
+		for (AnimatedMesh* p_Mesh : p_Batch->anim_meshes)
 			p_Mesh->update();
 	}
-	for (std::pair<const string,GeometryBatch>& p_Batch : m_DeferredGeometryBatches)
+	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches)
 	{
-		for (AnimatedMesh* p_Mesh : p_Batch.second.anim_meshes)
+		for (AnimatedMesh* p_Mesh : p_Batch->anim_meshes)
 			p_Mesh->update();
 	}
 }
@@ -1260,10 +1260,10 @@ inline void _update_shadow(list<ShadowGeometryBatch>& gb,list<ShadowParticleBatc
  *	\param gb: registered geometry batches for this purpose
  *	\param pb: registered particle batches for this purpose
  */
-inline void _update_geometry(map<string,GeometryBatch>& gb,map<string,ParticleBatch>& pb)
+inline void _update_geometry(Registry<string,GeometryBatch>& gb,Registry<string,ParticleBatch>& pb)
 {
-	for (std::pair<const string,GeometryBatch>& p_GB : gb) p_GB.second.render();
-	for (std::pair<const string,ParticleBatch>& p_PB : pb) p_PB.second.render();
+	for (GeometryBatch* p_GB : gb) p_GB->render();
+	for (ParticleBatch* p_PB : pb) p_PB->render();
 }
 
 /**
@@ -1323,8 +1323,8 @@ void Renderer::vanish()
 	// there is no vanish call for particle batches, because all that happens during that is free of vbo & ibo.
 	// this is only a pseudo-free, marking preallocated memory segments from the vbo memory pool as released.
 	// for the final cleanup, this is not necessary, the entire memory pool is removed as one anyway
-	for (std::pair<const string,GeometryBatch>& p_Batch : m_GeometryBatches) p_Batch.second.vanish();
-	for (std::pair<const string,GeometryBatch>& p_Batch : m_DeferredGeometryBatches) p_Batch.second.vanish();
+	for (GeometryBatch* p_Batch : m_GeometryBatches) p_Batch->vanish();
+	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches) p_Batch->vanish();
 
 	// clean framebuffers
 	m_Cubebuffer.vanish();
@@ -1655,7 +1655,7 @@ ShaderPipeline* Renderer::register_pipeline(stringv id,const char* vs,const char
 GeometryBatch* Renderer::register_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size)
 {
 	string __ID = (string)id;
-	GeometryBatch* p_Batch = &(m_GeometryBatches[__ID] = {
+	GeometryBatch* p_Batch = m_GeometryBatches.entry(__ID,{
 			.rkey = __ID,
 			.rstage = RENDER_STAGE_FORWARD_DRAW
 		});
@@ -1672,7 +1672,7 @@ GeometryBatch* Renderer::register_geometry_batch(stringv id,ShaderPipeline* pipe
 ParticleBatch* Renderer::register_particle_batch(stringv id,ShaderPipeline* pipeline)
 {
 	string __ID = (string)id;
-	ParticleBatch* p_Batch = &(m_ParticleBatches[__ID] = {
+	ParticleBatch* p_Batch = m_ParticleBatches.entry(__ID,{
 			.shader = pipeline,
 			.rkey = __ID,
 			.rstage = RENDER_STAGE_FORWARD_DRAW,
@@ -1701,7 +1701,7 @@ GeometryBatch* Renderer::register_deferred_geometry_batch(stringv id,size_t size
 GeometryBatch* Renderer::register_deferred_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size)
 {
 	string __ID = (string)id;
-	GeometryBatch* p_Batch = &(m_DeferredGeometryBatches[__ID] = {
+	GeometryBatch* p_Batch = m_DeferredGeometryBatches.entry(__ID,{
 			.rkey = __ID,
 			.rstage = RENDER_STAGE_GEOMETRY_PASS
 		});
@@ -1718,7 +1718,7 @@ GeometryBatch* Renderer::register_deferred_geometry_batch(stringv id,ShaderPipel
 ParticleBatch* Renderer::register_deferred_particle_batch(stringv id,ShaderPipeline* pipeline)
 {
 	string __ID = (string)id;
-	ParticleBatch* p_Batch = &(m_DeferredParticleBatches[__ID] = {
+	ParticleBatch* p_Batch = m_DeferredParticleBatches.entry(__ID,{
 			.shader = pipeline,
 			.rkey = __ID,
 			.rstage = RENDER_STAGE_GEOMETRY_PASS,
@@ -1889,15 +1889,15 @@ void Renderer::animate(AnimatedMesh* mesh)
 void Renderer::unload(GeometryBatch* e)
 {
 	e->vanish();
-	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_GeometryBatches.erase(e->rkey);
-	else m_DeferredGeometryBatches.erase(e->rkey);
+	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_GeometryBatches.remove(e->rkey);
+	else m_DeferredGeometryBatches.remove(e->rkey);
 }
 
 void Renderer::unload(ParticleBatch* e)
 {
 	e->vanish();
-	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_ParticleBatches.erase(e->rkey);
-	else m_DeferredParticleBatches.erase(e->rkey);
+	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_ParticleBatches.remove(e->rkey);
+	else m_DeferredParticleBatches.remove(e->rkey);
 }
 // TODO also automatically unload references to the passed batch in shadow batch tuple
 
@@ -1973,13 +1973,12 @@ void Renderer::_update_uniforms()
 	m_TextUBO.update();
 
 	// iterate registered geometry batches for uniform updates
-	for (std::pair<const string,GeometryBatch>& p_Batch : m_GeometryBatches) p_Batch.second.update();
-	for (std::pair<const string,GeometryBatch>& p_Batch : m_DeferredGeometryBatches) p_Batch.second.update();
+	for (GeometryBatch* p_Batch : m_GeometryBatches) p_Batch->update();
+	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches) p_Batch->update();
 
 	// iterate registered geometry batches for uniform updates
-	for (std::pair<const string,ParticleBatch>& p_Batch : m_ParticleBatches) p_Batch.second.update_uniform();
-	for (std::pair<const string,ParticleBatch>& p_Batch : m_DeferredParticleBatches)
-		p_Batch.second.update_uniform();
+	for (ParticleBatch* p_Batch : m_ParticleBatches) p_Batch->update_uniform();
+	for (ParticleBatch* p_Batch : m_DeferredParticleBatches) p_Batch->update_uniform();
 }
 
 /**

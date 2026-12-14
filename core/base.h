@@ -558,11 +558,10 @@ public:
 	 */
 	inline Registry(size_t size)
 	{
-		m_MEM = (T*)malloc(size*sizeof(T));
-		active_memory.reserve(size);
-		lut.reserve(size);
+		m_MEM = new T[size];
+		m_ActiveMemory.reserve(size);
+		m_LUT.reserve(size);
 		m_MemorySignature = BitwiseWords(size);
-		m_SizeInv = 1.f/sizeof(T);
 	}
 
 	/**
@@ -570,7 +569,7 @@ public:
 	 */
 	inline ~Registry()
 	{
-		free(m_MEM);
+		delete[] m_MEM;
 		m_MemorySignature.vanish();
 	}
 
@@ -581,10 +580,10 @@ public:
 	{
 		// TODO check key overlap & one-too-many value insertions (in debug only)
 		size_t i = 0;
-		while (!m_MemorySignature[i]) i++;
-		T* __Memory = val+i;
-		active_memory.push_back(__Memory);
-		lut[key] = __Memory;
+		while (m_MemorySignature[i]) i++;
+		T* __Memory = m_MEM+i;
+		m_ActiveMemory.push_back(__Memory);
+		m_LUT[key] = __Memory;
 		m_MemorySignature.set(i);
 		*__Memory = val;
 		return __Memory;
@@ -595,25 +594,32 @@ public:
 	 */
 	inline T* remove(K key)
 	{
-		T* __Ptr = lut[key];
-		size_t __Index = (__Ptr-m_MEM)*m_SizeInv;
+		T* __Ptr = m_LUT[key];
+		size_t __Index = __Ptr-m_MEM;
 		size_t i = 0;
-		while (active_memory[i]!=__Ptr) i++;
-		active_memory[i] = active_memory[active_memory.size()-1];
-		active_memory.pop_back();
-		lut.erase(key);
+		while (m_ActiveMemory[i]!=__Ptr) i++;
+		m_ActiveMemory[i] = m_ActiveMemory[m_ActiveMemory.size()-1];
+		m_ActiveMemory.pop_back();
+		m_LUT.erase(key);
 		m_MemorySignature.unset(__Index);
+		return __Ptr;
 	}
 
-public:
-	vector<T*> active_memory;	// iteration
-	map<K,T*> lut;				// key lookup
+	// overloading
+	// access
+	inline T* operator[](K key) { return m_LUT[key]; }
+
+	// iteration
+	inline typename vector<T*>::iterator begin() { return m_ActiveMemory.begin(); }
+	inline typename vector<T*>::iterator end() { return m_ActiveMemory.end(); }
 
 private:
 	T* m_MEM;
-	BitwiseWords m_MemorySignature;  // next free
-	f32 m_SizeInv;
+	map<K,T*> m_LUT;
+	vector<T*> m_ActiveMemory;
+	BitwiseWords m_MemorySignature;
 };
+// TODO actually improve engine memory management, so this stops being such an amateur hour trash fire
 
 
 // ----------------------------------------------------------------------------------------------------

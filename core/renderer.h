@@ -636,10 +636,14 @@ private:
 #endif
 
 	// batches
-	map<string,GeometryBatch> m_GeometryBatches;
-	map<string,ParticleBatch> m_ParticleBatches;
-	map<string,GeometryBatch> m_DeferredGeometryBatches;
-	map<string,ParticleBatch> m_DeferredParticleBatches;
+	Registry<string,GeometryBatch> m_GeometryBatches
+			= Registry<string,GeometryBatch>(FORWARD_GEOMETRY_BATCH_COUNT);
+	Registry<string,ParticleBatch> m_ParticleBatches
+			= Registry<string,ParticleBatch>(FORWARD_PARTICLE_BATCH_COUNT);
+	Registry<string,GeometryBatch> m_DeferredGeometryBatches
+			= Registry<string,GeometryBatch>(DEFERRED_GEOMETRY_BATCH_COUNT);
+	Registry<string,ParticleBatch> m_DeferredParticleBatches
+			= Registry<string,ParticleBatch>(DEFERRED_PARTICLE_BATCH_COUNT);
 
 	// uniform buffer
 	DescriptorSetMemory m_GlobalDescriptorSet;
