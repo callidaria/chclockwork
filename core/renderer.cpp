@@ -802,8 +802,7 @@ void UniformBufferObject::attach_material(Material* material)
 void GeometryBatch::assemble(ShaderPipeline* sp,size_t obj_capacity)
 {
 	capacity = obj_capacity;
-	objects = (GeometryTuple*)malloc(sizeof(GeometryTuple)*capacity);
-	for (size_t i=0;i<capacity;i++) new (&objects[i]) GeometryTuple();
+	objects = new GeometryTuple[capacity];
 	shader = sp;
 }
 // TODO consider an object heap for a single allocation, then reference memory through pointers in batch
@@ -905,8 +904,7 @@ void GeometryBatch::render()
  */
 void GeometryBatch::vanish()
 {
-	for (size_t i=0;i<capacity;i++) objects[i].~GeometryTuple();
-	free(objects);
+	delete[] objects;
 	vbo.free();
 }
 

@@ -179,9 +179,8 @@ struct TextureDataTuple
 	TextureFormat format;
 	TextureFeatures features;
 	size_t data_count = 1;
-#ifdef DEBUG
-	string name = "Some Texture";
-#endif
+
+	DEBUG_NAME_DEF();
 };
 
 class Texture

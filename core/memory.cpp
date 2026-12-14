@@ -404,7 +404,7 @@ void TextureData::vanish()
  */
 void TextureDataTuple::gpu_upload()
 {
-	texture->allocate(data[0].width,data[0].height,format DEBUG_PARAMETER(name),features);
+	texture->allocate(data[0].width,data[0].height,format DEBUG_PARAMETER(DEBUG_NAME),features);
 	texture->transition_texture_transfer();
 	texture->gpu_upload(data,data_count);
 	Texture::TEXTURE_DATA_MEMORY_POOL.free_memory(data);
@@ -436,6 +436,8 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(
 	size_t __MemoryRange = width*height*_texture_formats[format].size*layercount;
 	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,__MemoryRange,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+	GPU_NAME(m_StagingBuffer,gdname+" Staging Buffer");
+	GPU_NAME(m_StagingMemory,gdname+" Staging Memory");
 	// TODO optimize, do not rely on coherent bit and flush explicitly later
 
 	// image buffer
@@ -527,8 +529,9 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(
 	// FIXME many of this does not need to happen over and over again for each gpupixelbuffer
 	// TODO maybe no 1:1 relationship for samplers. not every texture needs its own sampler
 
-	// debug naming
+	// image component debug naming
 	GPU_NAME(m_Texture,gdname+" Image");
+	GPU_NAME(m_TextureMemory,gdname+" Memory");
 	GPU_NAME(image_view,gdname+" Image View");
 	GPU_NAME(sampler,gdname+" Sampler");
 
@@ -589,15 +592,14 @@ void Texture::load(Texture* texture,TextureSource source,TextureFormat format,Te
 	};
 
 	// request texture buffer upload to vram in main gpu upload routine
-	q->push(TextureDataTuple{
+	TextureDataTuple __Tuple = {
 			.data = p_Data,
 			.texture = texture,
 			.format = format,
-			.features = feat,
-#ifdef DEBUG
-			.name = gdname
-#endif
-		});
+			.features = feat
+	};
+	DBG_NAME(__Tuple,gdname);
+	q->push(__Tuple);
 }
 
 /**
@@ -1299,19 +1301,15 @@ void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format
 				   DEBUG_PARAMETER_DEF(string,gdname),ThreadedQueue<TextureDataTuple>* q)
 {
 	cubemap->load_YUpLH(path,format);
-	q->push(TextureDataTuple {
+	TextureDataTuple __Tuple = {
 			.data = cubemap->data,
 			.texture = &cubemap->cubemap,
 			.format = format,
 			.features = TEXTURE_FEATURE_CUBEMAP_BIT,
 			.data_count = CUBEMAP_COMPONENT_CHANNEL_COUNT,
-#ifdef DEBUG
-			.name = gdname
-#endif
-		});
-	// TODO maybe instead a macro for default name SET_DEBUG_NAME(s,v) s.DEBUG_NAME = v; and also something for
-	// definition in struct DEF_DEBUG_NAME() string DEBUG_NAME; that is empty for release build
-	// this is way cleaner than spamming debug parameter definition macros into all allocation signatures
+	};
+	DBG_NAME(__Tuple,gdname);
+	q->push(__Tuple);
 }
 
 /**
