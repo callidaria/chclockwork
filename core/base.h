@@ -549,7 +549,7 @@ private:
 // ----------------------------------------------------------------------------------------------------
 // Findable Registry Entries with Constant Pointers
 
-template<typename K,T> class Registry
+template<typename K,typename T> class Registry
 {
 public:
 
@@ -557,7 +557,6 @@ public:
 	 *	TODO
 	 */
 	inline Registry(size_t size)
-		: m_Size(size)
 	{
 		m_MEM = (T*)malloc(size*sizeof(T));
 		active_memory.reserve(size);
@@ -578,12 +577,12 @@ public:
 	/**
 	 *	TODO
 	 */
-	inline T* register(K key,T val)
+	inline T* entry(K key,T val)
 	{
 		// TODO check key overlap & one-too-many value insertions (in debug only)
 		size_t i = 0;
 		while (!m_MemorySignature[i]) i++;
-		T* __Memory = T+i;
+		T* __Memory = val+i;
 		active_memory.push_back(__Memory);
 		lut[key] = __Memory;
 		m_MemorySignature.set(i);
@@ -594,10 +593,10 @@ public:
 	/**
 	 *	TODO
 	 */
-	inline T* deregister(K key)
+	inline T* remove(K key)
 	{
 		T* __Ptr = lut[key];
-		size_t __Index = (ptr-m_MEM)*m_SizeInv;
+		size_t __Index = (__Ptr-m_MEM)*m_SizeInv;
 		size_t i = 0;
 		while (active_memory[i]!=__Ptr) i++;
 		active_memory[i] = active_memory[active_memory.size()-1];

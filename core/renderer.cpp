@@ -1262,8 +1262,8 @@ inline void _update_shadow(list<ShadowGeometryBatch>& gb,list<ShadowParticleBatc
  */
 inline void _update_geometry(map<string,GeometryBatch>& gb,map<string,ParticleBatch>& pb)
 {
-	for (std::pair<const string,GeometryBatch> p_GB : gb) p_GB.second.render();
-	for (std::pair<const string,ParticleBatch> p_PB : pb) p_PB.second.render();
+	for (std::pair<const string,GeometryBatch>& p_GB : gb) p_GB.second.render();
+	for (std::pair<const string,ParticleBatch>& p_PB : pb) p_PB.second.render();
 }
 
 /**
