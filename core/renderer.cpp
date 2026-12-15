@@ -22,12 +22,51 @@ ThreadSignal _sprite_signal
 // ----------------------------------------------------------------------------------------------------
 // Materials
 
+// material channel load iteration info
+struct MaterialChannelInfo
+{
+	string suffix;
+	TextureFormat format;
+};
+
+// destined texture information for each material texture channel
+const MaterialChannelInfo __material_channel_infos[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
+	{ "Albedo",TEXTURE_FORMAT_SRGB },
+	{ "Normals",TEXTURE_FORMAT_RGBA },
+	{ "SurfaceMaterial",TEXTURE_FORMAT_RGBA },
+	{ "Emission",TEXTURE_FORMAT_RGBA }
+};
+
+/**
+ *	TODO
+ */
+void Material::load(stringv id,const char* path)
+{
+	// get resource paths
+	std::filesystem::path __Path(path);
+	std::filesystem::path __ResPath[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
+		__Path.stem().concat("_albedo").concat(__Path.extension().native()),
+		__Path.stem().concat("_normal").concat(__Path.extension().native()),
+		__Path.stem().concat("_material").concat(__Path.extension().native()),
+		__Path.stem().concat("_emission").concat(__Path.extension().native())
+	};
+
+	// iterate material texture channels & check for material availability
+	for (u8 i=1;i<MATERIAL_COMPONENT_CHANNEL_COUNT;i++)
+	{
+		components[i] = (std::filesystem::exists(__ResPath[i]))
+			? g_Renderer.register_texture((string)id+__material_channel_infos[i].suffix,
+										  __ResPath[i].string().c_str(),__material_channel_infos[i].format)
+			: Material::standards[i];
+	}
+}
+
 // standard neutral fallback materials for physical based lighting calculations
 Texture* Material::standards[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
-	g_Renderer.register_texture(vec3(1.f) DEBUG_PARAMETER("Default Material Component Albedo")),
-	g_Renderer.register_texture(vec3(.5f,.5f,1) DEBUG_PARAMETER("Default Material Component Normals")),
-	g_Renderer.register_texture(vec3(0,1,1) DEBUG_PARAMETER("Default Material Component Surface Material")),
-	g_Renderer.register_texture(vec3(.0f) DEBUG_PARAMETER("Default Material Component Emission"))
+	g_Renderer.register_texture("DMCAlbedo",vec3(1.f)),
+	g_Renderer.register_texture("DMCNormals",vec3(.5f,.5f,1)),
+	g_Renderer.register_texture("DMCSurfaceMaterial",vec3(0,1,1)),
+	g_Renderer.register_texture("DMCEmission",vec3(.0f))
 };
 
 
@@ -1335,17 +1374,17 @@ void Renderer::vanish()
 	m_GPUFontTextures.atlas.vanish();
 
 	// clear registered textures
-	for (size_t i=0;i<m_MeshTextures.active_range;i++)
+	for (Texture* p_Texture : m_MeshTextures)
 	{
-		if (!m_MeshTextures.mem[i].allocated) continue;
-		m_MeshTextures.mem[i].vanish();
+		if (!p_Texture->allocated) continue;
+		p_Texture->vanish();
 	}
 
 	// clear registered cubemaps
-	for (size_t i=0;i<m_Cubemaps.active_range;i++)
+	for (Cubemap* p_Cubemap : m_Cubemaps)
 	{
-		if (!m_Cubemaps.mem[i].cubemap.allocated) continue;
-		m_Cubemaps.mem[i].vanish();
+		if (!p_Cubemap->cubemap.allocated) continue;
+		p_Cubemap->vanish();
 	}
 
 	// clear vbo & ubo buffer memory
@@ -1519,17 +1558,16 @@ void Renderer::delete_text(lptr<Text> text)
  *	TODO amend
  *	\returns pointer to generated texture in ram, referencing generated colour texture in vram
  */
-Texture* Renderer::register_texture(vec3 colour DEBUG_PARAMETER_DEF(string,gdname),TextureFormat format)
+Texture* Renderer::register_texture(stringv id,vec3 colour,TextureFormat format)
 {
 	COMM_LOG("mesh texture register colour v(%f,%f,%f)",colour.x,colour.y,colour.z);
 	COMM_ERR_COND(format==TEXTURE_FORMAT_MONOCHROME,
 				  "monochrome format should not be set for textures, defined by a colour vector");
-	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
+	Texture* p_Texture = m_MeshTextures.entry((string)id);
 	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_COLOUR };
 	__Source.source.colour = colour;
-	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load,p_Texture,__Source,format,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT
-						DEBUG_PARAMETER(gdname),&m_TextureUploadQueue);
+	thread __LoadThread(Texture::load,p_Texture,__Source,format,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
+						&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1542,16 +1580,13 @@ Texture* Renderer::register_texture(vec3 colour DEBUG_PARAMETER_DEF(string,gdnam
  *	TODO amend
  *	\returns pointer to texture in ram, referencing texture in vram
  */
-Texture* Renderer::register_texture(const char* path DEBUG_PARAMETER_DEF(string,gdname),TextureFormat format,
-									TextureFeatures feat)
+Texture* Renderer::register_texture(stringv id,const char* path,TextureFormat format,TextureFeatures feat)
 {
 	COMM_LOG("mesh texture register of %s",path);
-	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
+	Texture* p_Texture = m_MeshTextures.entry((string)id);
 	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_IMAGE };
 	__Source.source.path = path;
-	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat
-						 DEBUG_PARAMETER(gdname),&m_TextureUploadQueue);
+	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1567,19 +1602,13 @@ Texture* Renderer::register_texture(const char* path DEBUG_PARAMETER_DEF(string,
  *			in colour vec3(0,1,1). no metallic, full diffuse, full ao multiplication (no ambient occlusion)
  *	\param emission: (default nullptr) surface emission map, for self irradiance without outside lighting.
  *			default results in colour vec3(0,0,0), no self emission of light by the surface.
+ *	TODO amend
  *	\returns pointer to registered material for mapping onto a object per ubo
  */
-Material* Renderer::register_material(Texture* albedo,Texture* normals,Texture* materials,Texture* emission)
+Material* Renderer::register_material(stringv id,const char* path)
 {
-	COMM_ERR_COND(albedo==nullptr,"albedo texture must be provided in material creation");
-	Material* p_Material = &m_Materials.mem[m_Materials.next_free()];
-	p_Material->components[MATERIAL_COMPONENT_CHANNEL_ALBEDO] = albedo;
-	p_Material->components[MATERIAL_COMPONENT_CHANNEL_NORMAL]
-			= (normals!=nullptr) ? normals : Material::standards[MATERIAL_COMPONENT_CHANNEL_NORMAL];
-	p_Material->components[MATERIAL_COMPONENT_CHANNEL_MATERIAL]
-			= (materials!=nullptr) ? materials : Material::standards[MATERIAL_COMPONENT_CHANNEL_MATERIAL];
-	p_Material->components[MATERIAL_COMPONENT_CHANNEL_EMISSION]
-			= (emission!=nullptr) ? emission : Material::standards[MATERIAL_COMPONENT_CHANNEL_EMISSION];
+	Material* p_Material = m_Materials.entry((string)id);
+	p_Material->load(id,path);
 	return p_Material;
 }
 
@@ -1587,17 +1616,14 @@ Material* Renderer::register_material(Texture* albedo,Texture* normals,Texture* 
  *	classical cubemap. directory is the source, will load a texture for each side of the skybox
  *	\param path: path to cubemap directory. this should contain posx until negz textures
  *	\param format: texture colourspace format
+ *	\returns pointer to registered cubemap for mapping onto a skybox per samplerCube
  *	TODO format has default
  *	TODO amend
- *	\returns pointer to registered cubemap for mapping onto a skybox per samplerCube
  */
-Cubemap* Renderer::register_cubemap_classical(const char* path DEBUG_PARAMETER_DEF(string,gdname),
-											  TextureFormat format)
+Cubemap* Renderer::register_cubemap_classical(stringv id,const char* path,TextureFormat format)
 {
-	Cubemap* p_Cubemap = &m_Cubemaps.mem[m_Cubemaps.next_free()];
-	new(p_Cubemap) Cubemap();
-	thread __LoadThread(Cubemap::load,p_Cubemap,path,format
-						DEBUG_PARAMETER(gdname),&m_TextureUploadQueue);
+	Cubemap* p_Cubemap = m_Cubemaps.entry((string)id);
+	thread __LoadThread(Cubemap::load,p_Cubemap,path,format,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Cubemap;
 }
@@ -1607,17 +1633,16 @@ Cubemap* Renderer::register_cubemap_classical(const char* path DEBUG_PARAMETER_D
  *	\param path: path to single .hdr texture
  *	\note this requires an .hdr irradiance map, will be packed into 4-byte unsigned float format
  *	\returns pointer to registered cubemap for mapping onto a skybox by cubemap_hdr.frag shader
+ *	TODO amend
  */
-Texture* Renderer::register_cubemap_hdr(const char* path DEBUG_PARAMETER_DEF(string,gdname))
+Texture* Renderer::register_cubemap_hdr(stringv id,const char* path)
 {
 	COMM_LOG("hdr irradiance texture register of %s",path);
-	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
+	Texture* p_Texture = m_MeshTextures.entry((string)id);
 	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_HDR };
 	__Source.source.path = path;
-	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load,
-						p_Texture,__Source,TEXTURE_FORMAT_RGBu11,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT
-						DEBUG_PARAMETER(gdname),&m_TextureUploadQueue);
+	thread __LoadThread(Texture::load,p_Texture,__Source,TEXTURE_FORMAT_RGBu11,
+						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Texture;
 }

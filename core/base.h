@@ -576,7 +576,7 @@ public:
 	/**
 	 *	TODO
 	 */
-	inline T* entry(K key,T val)
+	inline T* entry(K key,T val=T())
 	{
 		// TODO check key overlap & one-too-many value insertions (in debug only)
 		size_t i = 0;
@@ -620,6 +620,7 @@ private:
 	BitwiseWords m_MemorySignature;
 };
 // TODO actually improve engine memory management, so this stops being such an amateur hour trash fire
+//		this registry architecture allows for a single memory heap allocation, the registries are feeding from
 
 
 // ----------------------------------------------------------------------------------------------------

@@ -191,6 +191,7 @@ enum MaterialComponentChannel : u8
 // material, represented by an array of textures. autofilled by standards in renderer, when failed to specify
 struct Material
 {
+	void load(stringv id,const char* path);
 	static Texture* standards[MATERIAL_COMPONENT_CHANNEL_COUNT];
 	Texture* components[MATERIAL_COMPONENT_CHANNEL_COUNT];
 };
@@ -534,16 +535,12 @@ public:
 	void delete_text(lptr<Text> text);
 
 	// textures
-	Texture* register_texture(vec3 colour DEBUG_PARAMETER_DEF(string,gdname),
-							  TextureFormat format=TEXTURE_FORMAT_RGBA);
-	Texture* register_texture(const char* path DEBUG_PARAMETER_DEF(string,gdname),
-							  TextureFormat format=TEXTURE_FORMAT_RGBA,
+	Texture* register_texture(stringv id,vec3 colour,TextureFormat format=TEXTURE_FORMAT_RGBA);
+	Texture* register_texture(stringv id,const char* path,TextureFormat format=TEXTURE_FORMAT_RGBA,
 							  TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
-	Material* register_material(Texture* albedo,Texture* normals=nullptr,Texture* materials=nullptr,
-									 Texture* emission=nullptr);
-	Cubemap* register_cubemap_classical(const char* path DEBUG_PARAMETER_DEF(string,gdname),
-										TextureFormat=TEXTURE_FORMAT_RGBA);
-	Texture* register_cubemap_hdr(const char* path DEBUG_PARAMETER_DEF(string,gdname));
+	Material* register_material(stringv id,const char* path);
+	Cubemap* register_cubemap_classical(stringv id,const char* path,TextureFormat=TEXTURE_FORMAT_RGBA);
+	Texture* register_cubemap_hdr(stringv id,const char* path);
 
 	// scene
 	ShaderPipeline* register_pipeline(stringv id,const char* vs,const char* fs,TargetResolution tr,
@@ -602,9 +599,9 @@ private:
 	GPUPixelBuffer m_GPUFontTextures;
 
 	// mesh textures
-	InPlaceArray<Texture> m_MeshTextures = InPlaceArray<Texture>(RENDERER_MAXIMUM_TEXTURE_COUNT);
-	InPlaceArray<Material> m_Materials = InPlaceArray<Material>(RENDERER_MAXIMUM_MATERIAL_COUNT);
-	InPlaceArray<Cubemap> m_Cubemaps = InPlaceArray<Cubemap>(RENDERER_MAXIMUM_CUBEMAP_COUNT);
+	Registry<string,Texture> m_MeshTextures = Registry<string,Texture>(RENDERER_MAXIMUM_TEXTURE_COUNT);
+	Registry<string,Material> m_Materials = Registry<string,Material>(RENDERER_MAXIMUM_MATERIAL_COUNT);
+	Registry<string,Cubemap> m_Cubemaps = Registry<string,Cubemap>(RENDERER_MAXIMUM_CUBEMAP_COUNT);
 	ThreadedQueue<TextureDataTuple> m_TextureUploadQueue;
 	ThreadedQueue<Texture*> m_TextureStagingFreeQueue[GPU_BUFFER_COUNT];
 	list<TextureAttachment> m_TextureAttachmentRequests;

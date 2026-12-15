@@ -192,8 +192,8 @@ public:
 	void register_subtexture(TextureData& data);
 
 	// load
-	static void load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat
-					 DEBUG_PARAMETER_DEF(string,gdname),ThreadedQueue<TextureDataTuple>* q);
+	static void load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat,
+					 ThreadedQueue<TextureDataTuple>* q DEBUG_PARAMETER_DEFAULT_DEF(stringv,gdname,"noname"));
 	void gpu_upload();
 	void gpu_upload(TextureData* data,size_t arrsize=1);
 
@@ -329,8 +329,8 @@ enum CubemapComponentChannel : u8
 struct Cubemap
 {
 	// utility
-	static void load(Cubemap* cubemap,const char* path,TextureFormat format
-					 DEBUG_PARAMETER_DEF(string,gdname),ThreadedQueue<TextureDataTuple>* q);
+	static void load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q
+					 DEBUG_PARAMETER_DEFAULT_DEF(stringv,gdname,"noname"));
 	void load_colour(vec3 colour);
 	void load_YUpLH(const char* path,TextureFormat fmt);
 	void vanish();

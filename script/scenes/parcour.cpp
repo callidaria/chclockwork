@@ -68,28 +68,13 @@ void ParcourParcs::init()
 	m_SphereTransform.transform.transform(vec3(0,-4,.5f),vec3(.5f),vec3(.0f));
 
 	// materials
-	Material* __FabricMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/fabric_colour.png","Fabric Albedo",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/fabric_normal.png","Fabric Normal"),
-			g_Renderer.register_texture("./res/test/fabric_material.png","Fabric Surface")
-		);
-	Material* __FloorMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/floor_colour.png","Floor Albedo",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/floor_normal.png","Floor Normal"),
-			g_Renderer.register_texture("./res/test/floor_material.png","Floor Surface")
-		);
-	Material* __GoldMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/gold_colour.png","Gold Albedo",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/gold_normal.png","Gold Normal"),
-			g_Renderer.register_texture("./res/test/gold_material.png","Gold Material")
-		);
-	Material* __DudeMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/private/texmex.jpg","Dude Texture",TEXTURE_FORMAT_SRGB)
-		);
-	// TODO this shows a consistent pattern for material loading, improve register_material call (e.g. dir path)
+	Material* __FabricMaterial = g_Renderer.register_material("Fabric","./res/test/fabric.png");
+	Material* __FloorMaterial = g_Renderer.register_material("Floor","./res/test/floor.png");
+	Material* __GoldMaterial = g_Renderer.register_material("Gold","./res/test/gold.png");
+	Material* __DudeMaterial = g_Renderer.register_material("Dude","./res/private/texmex.jpg");
 
 	// cubemap
-	Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("./res/ibl/russia.hdr","HDR Irradiance Cubemap");
+	Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
 	//Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("./res/cm/yokohama",TEXTURE_FORMAT_SRGB);
 	__Cubemap->ubo.attach_texture(0,__CubemapTexture);
 

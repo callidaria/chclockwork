@@ -574,8 +574,8 @@ void Texture::register_subtexture(TextureData& data)
  *	TODO amend
  *	\note this is ideally run in a subthread, for parallel texture import
  */
-void Texture::load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat
-				   DEBUG_PARAMETER_DEF(string,gdname),ThreadedQueue<TextureDataTuple>* q)
+void Texture::load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat,
+				   ThreadedQueue<TextureDataTuple>* q DEBUG_PARAMETER_DEF(stringv,gdname))
 {
 	TextureData* p_Data = TEXTURE_DATA_MEMORY_POOL.acquire_memory();
 
@@ -598,7 +598,7 @@ void Texture::load(Texture* texture,TextureSource source,TextureFormat format,Te
 			.format = format,
 			.features = feat
 	};
-	DBG_NAME(__Tuple,gdname);
+	DBG_NAME(__Tuple,(string)gdname);
 	q->push(__Tuple);
 }
 
@@ -1295,10 +1295,11 @@ void GPUPixelBuffer::gpu_upload(u8 channel)
  *	\param path: path to cubemap directory. this should contain posx until negz textures
  *	\param format: texture colourspace format
  *	\param q: target gpu upload queue
+ *	TODO amend
  *	\note this is intended to be called as a subthread, to stream in cubemap data alongside execution
  */
-void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format
-				   DEBUG_PARAMETER_DEF(string,gdname),ThreadedQueue<TextureDataTuple>* q)
+void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q
+				   DEBUG_PARAMETER_DEF(stringv,gdname))
 {
 	cubemap->load_YUpLH(path,format);
 	TextureDataTuple __Tuple = {
@@ -1308,7 +1309,7 @@ void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format
 			.features = TEXTURE_FEATURE_CUBEMAP_BIT,
 			.data_count = CUBEMAP_COMPONENT_CHANNEL_COUNT,
 	};
-	DBG_NAME(__Tuple,gdname);
+	DBG_NAME(__Tuple,(string)gdname);
 	q->push(__Tuple);
 }
 
