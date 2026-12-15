@@ -1558,8 +1558,7 @@ Texture* Renderer::register_texture(stringv id,vec3 colour,TextureFormat format)
 	COMM_ERR_COND(format==TEXTURE_FORMAT_MONOCHROME,
 				  "monochrome format should not be set for textures, defined by a colour vector");
 	Texture* p_Texture = m_MeshTextures.entry((string)id);
-	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_COLOUR };
-	__Source.source.colour = colour;
+	TextureSource __Source = TextureSource(colour);
 	thread __LoadThread(Texture::load,p_Texture,__Source,format,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
 						&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
@@ -1578,8 +1577,7 @@ Texture* Renderer::register_texture(stringv id,const char* path,TextureFormat fo
 {
 	COMM_LOG("mesh texture register of %s",path);
 	Texture* p_Texture = m_MeshTextures.entry((string)id);
-	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_IMAGE };
-	__Source.source.path = (string)path;
+	TextureSource __Source = TextureSource(path,TEXTURE_SOURCE_TYPE_IMAGE);
 	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Texture;
@@ -1634,8 +1632,7 @@ Texture* Renderer::register_cubemap_hdr(stringv id,const char* path)
 {
 	COMM_LOG("hdr irradiance texture register of %s",path);
 	Texture* p_Texture = m_MeshTextures.entry((string)id);
-	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_HDR };
-	__Source.source.path = (string)path;
+	TextureSource __Source = TextureSource(path,TEXTURE_SOURCE_TYPE_HDR);
 	thread __LoadThread(Texture::load,p_Texture,__Source,TEXTURE_FORMAT_RGBu11,
 						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();

@@ -20,8 +20,7 @@ void Lightmap::irradiance_capture()
 	// cubemap texture
 	ThreadedQueue<TextureDataTuple> __TupleQueue;
 	Texture __Cubemap;
-	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_HDR };
-	__Source.source.path = "./res/ibl/russia.hdr";
+	TextureSource __Source = TextureSource("./res/ibl/russia.hdr",TEXTURE_SOURCE_TYPE_HDR);
 	Texture::load(&__Cubemap,__Source,TEXTURE_FORMAT_RGBu11,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&__TupleQueue
 				  DEBUG_PARAMETER("Irradiance Map for Capture"));
 	TextureDataTuple& p_Tuple = __TupleQueue.tqueue.front();

@@ -569,6 +569,7 @@ public:
 	 */
 	inline ~Registry()
 	{
+		COMM_MSG(LOG_CYAN,"[EOP] destruction of registry");
 		delete[] m_MEM;
 		m_MemorySignature.vanish();
 	}

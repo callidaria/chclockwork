@@ -328,6 +328,44 @@ s32 _texture_format_internal[TEXTURE_FORMAT_COUNT] = {
 
 
 /**
+ *	TODO
+ */
+TextureSource::TextureSource(vec3 c)
+{
+	source.colour = c;
+	type = TEXTURE_SOURCE_TYPE_COLOUR;
+}
+
+/**
+ *	TODO
+ */
+TextureSource::TextureSource(const char* p,TextureSourceType t)
+{
+	source.path = string(p);
+	type = t;
+}
+
+/**
+ *	TODO
+ */
+TextureSource::TextureSource(const TextureSource& s)
+{
+	type = s.type;
+	if (type==TEXTURE_SOURCE_TYPE_COLOUR) source.colour = s.source.colour;
+	else source.path = s.source.path;
+}
+
+/**
+ *	TODO
+ */
+TextureSource::~TextureSource()
+{
+	if (type!=TEXTURE_SOURCE_TYPE_COLOUR)
+		source.path.~string();
+}
+
+
+/**
  *	generate data for single colour texture
  *	\param colour: colour vector
  */
