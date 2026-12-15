@@ -579,6 +579,7 @@ public:
 	inline T* entry(K key,T val=T())
 	{
 		// TODO check key overlap & one-too-many value insertions (in debug only)
+		mutex.lock();
 		size_t i = 0;
 		while (m_MemorySignature[i]) i++;
 		T* __Memory = m_MEM+i;
@@ -586,6 +587,7 @@ public:
 		m_LUT[key] = __Memory;
 		m_MemorySignature.set(i);
 		*__Memory = val;
+		mutex.unlock();
 		return __Memory;
 	}
 
@@ -594,6 +596,7 @@ public:
 	 */
 	inline T* remove(K key)
 	{
+		mutex.lock();
 		T* __Ptr = m_LUT[key];
 		size_t __Index = __Ptr-m_MEM;
 		size_t i = 0;
@@ -602,6 +605,7 @@ public:
 		m_ActiveMemory.pop_back();
 		m_LUT.erase(key);
 		m_MemorySignature.unset(__Index);
+		mutex.unlock();
 		return __Ptr;
 	}
 
@@ -618,6 +622,7 @@ private:
 	map<K,T*> m_LUT;
 	vector<T*> m_ActiveMemory;
 	BitwiseWords m_MemorySignature;
+	std::mutex mutex;
 };
 // TODO actually improve engine memory management, so this stops being such an amateur hour trash fire
 //		this registry architecture allows for a single memory heap allocation, the registries are feeding from

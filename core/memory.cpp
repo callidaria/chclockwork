@@ -584,9 +584,9 @@ void Texture::load(Texture* texture,TextureSource source,TextureFormat format,Te
 	{
 	case TEXTURE_SOURCE_TYPE_COLOUR: p_Data->load(source.source.colour);
 		break;
-	case TEXTURE_SOURCE_TYPE_IMAGE: p_Data->load(source.source.path);
+	case TEXTURE_SOURCE_TYPE_IMAGE: p_Data->load(source.source.path.c_str());
 		break;
-	case TEXTURE_SOURCE_TYPE_HDR: p_Data->load_hdr(source.source.path);
+	case TEXTURE_SOURCE_TYPE_HDR: p_Data->load_hdr(source.source.path.c_str());
 		break;
 	default: COMM_ERR("texture source type not supported, or source type is undefined");
 	};

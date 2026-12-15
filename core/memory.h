@@ -134,10 +134,15 @@ enum TexDataType : u8
 
 struct TextureSource
 {
+	TextureSource(vec3 c);
+	TextureSource(const char* p,TextureSourceType t);
+	~TextureSource() { if (type!=TEXTURE_SOURCE_TYPE_COLOUR) source.path.~string(); }
 	union TextureSourceUnion
 	{
+		TextureSourceUnion();
+		~TextureSourceUnion();
 		vec3 colour;
-		const char* path;
+		string path;
 	} source;
 	TextureSourceType type = TEXTURE_SOURCE_TYPE_UNSPECIFIED;
 };

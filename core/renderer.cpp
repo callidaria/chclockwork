@@ -25,41 +25,18 @@ ThreadSignal _sprite_signal
 // material channel load iteration info
 struct MaterialChannelInfo
 {
-	string suffix;
+	string nsuffix;
+	string psuffix;
 	TextureFormat format;
 };
 
 // destined texture information for each material texture channel
 const MaterialChannelInfo __material_channel_infos[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
-	{ "Albedo",TEXTURE_FORMAT_SRGB },
-	{ "Normals",TEXTURE_FORMAT_RGBA },
-	{ "SurfaceMaterial",TEXTURE_FORMAT_RGBA },
-	{ "Emission",TEXTURE_FORMAT_RGBA }
+	{ "Albedo","_albedo",TEXTURE_FORMAT_SRGB },
+	{ "Normals","_normal",TEXTURE_FORMAT_RGBA },
+	{ "SurfaceMaterial","_material",TEXTURE_FORMAT_RGBA },
+	{ "Emission","_emission",TEXTURE_FORMAT_RGBA }
 };
-
-/**
- *	TODO
- */
-void Material::load(stringv id,const char* path)
-{
-	// get resource paths
-	std::filesystem::path __Path(path);
-	std::filesystem::path __ResPath[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
-		__Path.stem().concat("_albedo").concat(__Path.extension().native()),
-		__Path.stem().concat("_normal").concat(__Path.extension().native()),
-		__Path.stem().concat("_material").concat(__Path.extension().native()),
-		__Path.stem().concat("_emission").concat(__Path.extension().native())
-	};
-
-	// iterate material texture channels & check for material availability
-	for (u8 i=1;i<MATERIAL_COMPONENT_CHANNEL_COUNT;i++)
-	{
-		components[i] = (std::filesystem::exists(__ResPath[i]))
-			? g_Renderer.register_texture((string)id+__material_channel_infos[i].suffix,
-										  __ResPath[i].string().c_str(),__material_channel_infos[i].format)
-			: Material::standards[i];
-	}
-}
 
 // standard neutral fallback materials for physical based lighting calculations
 Texture* Material::standards[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
@@ -68,6 +45,23 @@ Texture* Material::standards[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
 	g_Renderer.register_texture("DMCSurfaceMaterial",vec3(0,1,1)),
 	g_Renderer.register_texture("DMCEmission",vec3(.0f))
 };
+
+/**
+ *	TODO
+ */
+void Material::load(stringv id,const char* path)
+{
+	std::filesystem::path __Path(path);
+	for (u8 i=0;i<MATERIAL_COMPONENT_CHANNEL_COUNT;i++)
+	{
+		std::filesystem::path __CPath = __Path.parent_path()/__Path.stem()
+				.concat(__material_channel_infos[i].psuffix).concat(__Path.extension().string());
+		components[i] = (std::filesystem::exists(__CPath))
+			? g_Renderer.register_texture((string)id+__material_channel_infos[i].nsuffix,
+										  __CPath.string().c_str(),__material_channel_infos[i].format)
+			: Material::standards[i];
+	}
+}
 
 
 // ----------------------------------------------------------------------------------------------------
@@ -1585,7 +1579,7 @@ Texture* Renderer::register_texture(stringv id,const char* path,TextureFormat fo
 	COMM_LOG("mesh texture register of %s",path);
 	Texture* p_Texture = m_MeshTextures.entry((string)id);
 	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_IMAGE };
-	__Source.source.path = path;
+	__Source.source.path = (string)path;
 	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Texture;
@@ -1607,6 +1601,7 @@ Texture* Renderer::register_texture(stringv id,const char* path,TextureFormat fo
  */
 Material* Renderer::register_material(stringv id,const char* path)
 {
+	COMM_LOG("material channel pattern register at %s",path);
 	Material* p_Material = m_Materials.entry((string)id);
 	p_Material->load(id,path);
 	return p_Material;
@@ -1640,7 +1635,7 @@ Texture* Renderer::register_cubemap_hdr(stringv id,const char* path)
 	COMM_LOG("hdr irradiance texture register of %s",path);
 	Texture* p_Texture = m_MeshTextures.entry((string)id);
 	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_HDR };
-	__Source.source.path = path;
+	__Source.source.path = (string)path;
 	thread __LoadThread(Texture::load,p_Texture,__Source,TEXTURE_FORMAT_RGBu11,
 						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
