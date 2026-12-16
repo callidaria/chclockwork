@@ -341,7 +341,7 @@ TextureSource::TextureSource(vec3 c)
  */
 TextureSource::TextureSource(const char* p,TextureSourceType t)
 {
-	source.path = string(p);
+	new (&source.path) string(p);
 	type = t;
 }
 
@@ -352,7 +352,7 @@ TextureSource::TextureSource(const TextureSource& s)
 {
 	type = s.type;
 	if (type==TEXTURE_SOURCE_TYPE_COLOUR) source.colour = s.source.colour;
-	else source.path = s.source.path;
+	else new (&source.path) string(s.source.path);
 }
 
 /**

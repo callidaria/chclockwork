@@ -38,14 +38,6 @@ const MaterialChannelInfo __material_channel_infos[MATERIAL_COMPONENT_CHANNEL_CO
 	{ "Emission","_emission",TEXTURE_FORMAT_RGBA }
 };
 
-// standard neutral fallback materials for physical based lighting calculations
-Texture* Material::standards[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
-	g_Renderer.register_texture("DMCAlbedo",vec3(1.f)),
-	g_Renderer.register_texture("DMCNormals",vec3(.5f,.5f,1)),
-	g_Renderer.register_texture("DMCSurfaceMaterial",vec3(0,1,1)),
-	g_Renderer.register_texture("DMCEmission",vec3(.0f))
-};
-
 /**
  *	TODO
  */
@@ -62,6 +54,14 @@ void Material::load(stringv id,const char* path)
 			: Material::standards[i];
 	}
 }
+
+// standard neutral fallback materials for physical based lighting calculations
+Texture* Material::standards[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
+	g_Renderer.register_texture("DMCAlbedo",vec3(1.f)),
+	g_Renderer.register_texture("DMCNormals",vec3(.5f,.5f,1)),
+	g_Renderer.register_texture("DMCSurfaceMaterial",vec3(0,1,1)),
+	g_Renderer.register_texture("DMCEmission",vec3(.0f))
+};
 
 
 // ----------------------------------------------------------------------------------------------------

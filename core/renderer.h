@@ -191,9 +191,9 @@ enum MaterialComponentChannel : u8
 // material, represented by an array of textures. autofilled by standards in renderer, when failed to specify
 struct Material
 {
-	static Texture* standards[MATERIAL_COMPONENT_CHANNEL_COUNT];
 	void load(stringv id,const char* path);
 	Texture* components[MATERIAL_COMPONENT_CHANNEL_COUNT];
+	static Texture* standards[MATERIAL_COMPONENT_CHANNEL_COUNT];
 };
 
 
