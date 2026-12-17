@@ -652,6 +652,7 @@ private:
 	list<ShadowGeometryBatch> m_ShadowGeometryBatches;
 	list<ShadowParticleBatch> m_ShadowParticleBatches;
 	// TODO this will be setup with lights in the future, just to test for now
+	// TODO those batch reference structures might also be better off in a registry
 
 	// access control
 	friend struct UniformBufferObject;

@@ -1149,16 +1149,16 @@ Renderer::Renderer()
 	Framebuffer::setup_result(&RENDER_STAGES[RENDER_STAGE_RESULT_ASSEMBLY],m_ResultBuffers);
 	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].setup(TARGET_RESOLUTION_FULLSCREEN,
 													&RENDER_STAGES[RENDER_STAGE_FORWARD_DRAW]
-													DEBUG_PARAMETER("forward draw"));
+													DEBUG_PARAMETER("Forward Draw"));
 	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].setup(TARGET_RESOLUTION_FULLSCREEN,
 													 &RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]
-													 DEBUG_PARAMETER("geometry pass"));
+													 DEBUG_PARAMETER("Geometry Pass"));
 	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(TARGET_RESOLUTION_SHADOWPROJ,
 														 &RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]
-														 DEBUG_PARAMETER("shadow projection"));
+														 DEBUG_PARAMETER("Shadow Projection"));
 	m_Cubebuffer.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE],
-					   FRAMEBUFFER_FEATURE_BUFFER_READBACK);
-	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture
+					   FRAMEBUFFER_FEATURE_BUFFER_READBACK DEBUG_PARAMETER("Cube Capture"));
+	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture later
 
 	// setup default pipelines
 	m_SpritePipeline = register_pipeline(
@@ -1840,6 +1840,10 @@ void Renderer::capture_irradiance_map(vec3 position)
 {
 	COMM_AWT("preprocessing lightmaps");
 	CameraCube __Camera = CameraCube(position);
+	Cubebuffer __Capture;
+	__Capture.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE],
+					FRAMEBUFFER_FEATURE_SKIP_RPGEN DEBUG_PARAMETER("Lightmap Forward Capture"));
+	// TODO maybe introduce a safeguard instead, that prevent the rp from being created twice, then rm feature
 
 	// force result & flip early
 	g_Frame.update();
@@ -1859,13 +1863,17 @@ void Renderer::capture_irradiance_map(vec3 position)
 		_update_uniforms();
 
 		// record forward batches
-		m_Cubebuffer.record(i);
+		__Capture.record(i);
 		_update_geometry(m_GeometryBatches,m_ParticleBatches);
-		m_Cubebuffer.stop(i);
+		__Capture.stop(i);
 
 		// calculate diffuse result
+		// TODO synchronize readyness of the first capture with the processing of the second just like in
+		//		Renderer::update(), this should not require a second set of update & swap
+		m_Cubemap.record(i);
 		//m_TargetVertexArray.bind();
 		// TODO
+		m_Cubemap.stop(i);
 
 		// calculate specular result
 		// TODO
@@ -1875,7 +1883,8 @@ void Renderer::capture_irradiance_map(vec3 position)
 		g_Frame.clear();
 	}
 
-	// exfiltrate buffer image
+	// exfiltrate buffer image & kill the spare
+	__Capture.vanish();
 	m_Cubebuffer.memory_readback();
 
 	// force immediate execution

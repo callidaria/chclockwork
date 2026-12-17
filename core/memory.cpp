@@ -295,7 +295,7 @@ void VertexArray::bind_indexed()
 
 
 // ----------------------------------------------------------------------------------------------------
-// Colour Buffers
+// Texture Colour Format
 
 // texture format correlation
 struct TextureFormatTuple
@@ -326,6 +326,9 @@ s32 _texture_format_internal[TEXTURE_FORMAT_COUNT] = {
 };
 #endif
 
+
+// ----------------------------------------------------------------------------------------------------
+// Texture Data Source Specifications
 
 /**
  *	TODO
@@ -364,6 +367,9 @@ TextureSource::~TextureSource()
 		source.path.~string();
 }
 
+
+// ----------------------------------------------------------------------------------------------------
+// Various Texture Data Representations
 
 /**
  *	generate data for single colour texture
@@ -436,6 +442,10 @@ void TextureData::vanish()
 	free(data.buffer.u8b);
 	data.type = TEXTURE_DATA_TYPE_UNSPECIFIED;
 }
+
+
+// ----------------------------------------------------------------------------------------------------
+// Textures & Threaded Data (Up)load
 
 /**
  *	perform standard vram texture upload over threaded, preloaded texture data

@@ -390,14 +390,15 @@ inline void Framebuffer::_define_depth_component(u8 depth_channel)
 /**
  *	TODO
  */
-void Cubebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat)
+void Cubebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat
+					   DEBUG_PARAMETER_DEF(string,gdname))
 {
 	FrameDimensions* m_FrameDimensions = &g_Frame.fdims[res];
 	m_Width = m_FrameDimensions->extent.width;
 	m_Height = m_FrameDimensions->extent.height;
 	for (u8 i=0;i<6;i++)
 	{
-		m_Buffers[i].setup(res,rp DEBUG_PARAMETER("Cubemap Capture Buffer Face "+std::to_string(i)),
+		m_Buffers[i].setup(res,rp DEBUG_PARAMETER(gdname+" Cubeface "+std::to_string(i)),
 						   (FramebufferFeatures)(feat|(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0))));
 	}
 }
