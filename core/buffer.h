@@ -70,10 +70,13 @@ private:
 class Cubebuffer
 {
 public:
+	// creation
 	Cubebuffer() {  }
-	void setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat=FRAMEBUFFER_FEATURE_STANDARD
-			   DEBUG_PARAMETER_DEFAULT_DEF(string,gdname,"Some Cubebuffer"));
+	void setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEFAULT_DEF(string,gdname,"Some Cubebuffer"),
+			   FramebufferFeatures feat=FRAMEBUFFER_FEATURE_STANDARD);
 	void vanish();
+
+	// function
 	void record(u8 i);
 	void stop(u8 i);
 	void memory_readback();

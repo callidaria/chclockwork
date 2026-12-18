@@ -82,6 +82,7 @@ enum RenderStage
 	RENDER_STAGE_DYNAMICFB_LIMIT,
 
 	RENDER_STAGE_CUBEMAP_CAPTURE = RENDER_STAGE_DYNAMICFB_LIMIT,
+	RENDER_STAGE_IRRADIANCE_PROCESSING,
 	RENDER_STAGE_RESULT_ASSEMBLY,  // result assembly needs to be last stage in enumeration
 	RENDER_STAGE_COUNT
 };
@@ -117,6 +118,12 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 	},
 
 	// cubemap capture
+	{
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },
+		.depth = true
+	},
+
+	// irradiance map processing
 	{
 		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },
 		.depth = true
@@ -592,7 +599,9 @@ private:
 	// targets
 	vector<Framebuffer> m_ResultBuffers;
 	Framebuffer m_Framebuffers[RENDER_STAGE_DYNAMICFB_LIMIT];
-	Cubebuffer m_Cubebuffer;
+	Framebuffer m_CubeCapture;
+	Cubebuffer m_IrradianceMap;
+	// TODO not here, temporary render pass definitions, maybe even combined definition with target?
 
 	// textures
 	GPUPixelBuffer m_GPUSpriteTextures;

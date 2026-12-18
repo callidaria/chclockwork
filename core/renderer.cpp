@@ -1147,17 +1147,19 @@ Renderer::Renderer()
 
 	// rendertargets
 	Framebuffer::setup_result(&RENDER_STAGES[RENDER_STAGE_RESULT_ASSEMBLY],m_ResultBuffers);
-	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].setup(TARGET_RESOLUTION_FULLSCREEN,
-													&RENDER_STAGES[RENDER_STAGE_FORWARD_DRAW]
-													DEBUG_PARAMETER("Forward Draw"));
-	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].setup(TARGET_RESOLUTION_FULLSCREEN,
-													 &RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]
-													 DEBUG_PARAMETER("Geometry Pass"));
-	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(TARGET_RESOLUTION_SHADOWPROJ,
-														 &RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]
-														 DEBUG_PARAMETER("Shadow Projection"));
-	m_Cubebuffer.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE],
-					   FRAMEBUFFER_FEATURE_BUFFER_READBACK DEBUG_PARAMETER("Cube Capture"));
+	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].setup(
+			TARGET_RESOLUTION_FULLSCREEN,&RENDER_STAGES[RENDER_STAGE_FORWARD_DRAW]
+			DEBUG_PARAMETER("Forward Draw"));
+	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].setup(
+			TARGET_RESOLUTION_FULLSCREEN,&RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]
+			DEBUG_PARAMETER("Geometry Pass"));
+	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(
+			TARGET_RESOLUTION_SHADOWPROJ,&RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]
+			DEBUG_PARAMETER("Shadow Projection"));
+	m_CubeCapture.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE]
+						DEBUG_PARAMETER("Face Irradiance Capture"));
+	m_IrradianceMap.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_PROCESSING]
+						  DEBUG_PARAMETER("Irradiance Processing"),FRAMEBUFFER_FEATURE_BUFFER_READBACK);
 	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture later
 
 	// setup default pipelines
@@ -1358,7 +1360,8 @@ void Renderer::vanish()
 	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches) p_Batch->vanish();
 
 	// clean framebuffers
-	m_Cubebuffer.vanish();
+	m_CubeCapture.vanish();
+	m_IrradianceMap.vanish();
 	for (Framebuffer& p_ResultBuffer : m_ResultBuffers) p_ResultBuffer.vanish();
 	for (u8 i=0;i<RENDER_STAGE_DYNAMICFB_LIMIT;i++) m_Framebuffers[i].vanish();
 	for (u8 i=0;i<RENDER_STAGE_COUNT;i++) g_GPU.free(RENDER_STAGES[i].render_pass);
@@ -1840,9 +1843,6 @@ void Renderer::capture_irradiance_map(vec3 position)
 {
 	COMM_AWT("preprocessing lightmaps");
 	CameraCube __Camera = CameraCube(position);
-	Cubebuffer __Capture;
-	__Capture.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE],
-					FRAMEBUFFER_FEATURE_SKIP_RPGEN DEBUG_PARAMETER("Lightmap Forward Capture"));
 	// TODO maybe introduce a safeguard instead, that prevent the rp from being created twice, then rm feature
 
 	// force result & flip early
@@ -1863,17 +1863,17 @@ void Renderer::capture_irradiance_map(vec3 position)
 		_update_uniforms();
 
 		// record forward batches
-		__Capture.record(i);
+		m_CubeCapture.record();
 		_update_geometry(m_GeometryBatches,m_ParticleBatches);
-		__Capture.stop(i);
+		m_CubeCapture.stop();
 
 		// calculate diffuse result
 		// TODO synchronize readyness of the first capture with the processing of the second just like in
 		//		Renderer::update(), this should not require a second set of update & swap
-		m_Cubemap.record(i);
+		m_IrradianceMap.record(i);
 		//m_TargetVertexArray.bind();
 		// TODO
-		m_Cubemap.stop(i);
+		m_IrradianceMap.stop(i);
 
 		// calculate specular result
 		// TODO
@@ -1883,9 +1883,8 @@ void Renderer::capture_irradiance_map(vec3 position)
 		g_Frame.clear();
 	}
 
-	// exfiltrate buffer image & kill the spare
-	__Capture.vanish();
-	m_Cubebuffer.memory_readback();
+	// exfiltrate buffer image
+	m_IrradianceMap.memory_readback();
 
 	// force immediate execution
 	g_Frame.update();
@@ -1893,7 +1892,7 @@ void Renderer::capture_irradiance_map(vec3 position)
 	g_Frame.clear();
 
 	// write buffer image
-	m_Cubebuffer.write_capture("./res/ibl/bake/russia/");
+	m_IrradianceMap.write_capture("./res/ibl/bake/russia/");
 
 	COMM_CNF();
 }

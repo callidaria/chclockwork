@@ -390,8 +390,8 @@ inline void Framebuffer::_define_depth_component(u8 depth_channel)
 /**
  *	TODO
  */
-void Cubebuffer::setup(TargetResolution res,RenderPass* rp,FramebufferFeatures feat
-					   DEBUG_PARAMETER_DEF(string,gdname))
+void Cubebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(string,gdname),
+					   FramebufferFeatures feat)
 {
 	FrameDimensions* m_FrameDimensions = &g_Frame.fdims[res];
 	m_Width = m_FrameDimensions->extent.width;
