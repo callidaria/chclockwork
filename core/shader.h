@@ -225,6 +225,8 @@ struct ShaderUniformValue
 class ShaderPipeline
 {
 public:
+	ShaderPipeline() {  }  // TODO remove, what even uses the default constructor?
+	ShaderPipeline(string& id) : rkey(id) {  }
 	void assemble(TargetResolution res,const char* vs,const char* fs,RenderPass& rp,u32 feat);
 #ifdef GLBUILD
 	void assemble(VertexShader vs,FragmentShader fs);
@@ -274,6 +276,7 @@ public:
 	VkPipelineLayout pipeline_layout;
 #else
 #endif
+	string rkey;
 
 private:
 #ifdef VKBUILD
@@ -299,7 +302,7 @@ struct ShaderUniformUpload
 	void upload();
 
 	// data
-	lptr<ShaderPipeline> shader;
+	ShaderPipeline* shader;
 	vector<ShaderUniformValue> uploads;
 };
 

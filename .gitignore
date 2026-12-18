@@ -11,6 +11,7 @@ lib/script/*
 
 # resource
 res/private/*
+res/ibl/bake/*
 
 # results
 shader/vulkan/bin/*

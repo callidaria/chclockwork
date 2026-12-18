@@ -295,7 +295,7 @@ void VertexArray::bind_indexed()
 
 
 // ----------------------------------------------------------------------------------------------------
-// Colour Buffers
+// Texture Colour Format
 
 // texture format correlation
 struct TextureFormatTuple
@@ -326,6 +326,50 @@ s32 _texture_format_internal[TEXTURE_FORMAT_COUNT] = {
 };
 #endif
 
+
+// ----------------------------------------------------------------------------------------------------
+// Texture Data Source Specifications
+
+/**
+ *	TODO
+ */
+TextureSource::TextureSource(vec3 c)
+{
+	source.colour = c;
+	type = TEXTURE_SOURCE_TYPE_COLOUR;
+}
+
+/**
+ *	TODO
+ */
+TextureSource::TextureSource(const char* p,TextureSourceType t)
+{
+	new (&source.path) string(p);
+	type = t;
+}
+
+/**
+ *	TODO
+ */
+TextureSource::TextureSource(const TextureSource& s)
+{
+	type = s.type;
+	if (type==TEXTURE_SOURCE_TYPE_COLOUR) source.colour = s.source.colour;
+	else new (&source.path) string(s.source.path);
+}
+
+/**
+ *	TODO
+ */
+TextureSource::~TextureSource()
+{
+	if (type!=TEXTURE_SOURCE_TYPE_COLOUR)
+		source.path.~string();
+}
+
+
+// ----------------------------------------------------------------------------------------------------
+// Various Texture Data Representations
 
 /**
  *	generate data for single colour texture
@@ -399,12 +443,16 @@ void TextureData::vanish()
 	data.type = TEXTURE_DATA_TYPE_UNSPECIFIED;
 }
 
+
+// ----------------------------------------------------------------------------------------------------
+// Textures & Threaded Data (Up)load
+
 /**
  *	perform standard vram texture upload over threaded, preloaded texture data
  */
 void TextureDataTuple::gpu_upload()
 {
-	texture->allocate(data[0].width,data[0].height,format,features);
+	texture->allocate(data[0].width,data[0].height,format DEBUG_PARAMETER(DEBUG_NAME),features);
 	texture->transition_texture_transfer();
 	texture->gpu_upload(data,data_count);
 	Texture::TEXTURE_DATA_MEMORY_POOL.free_memory(data);
@@ -417,7 +465,8 @@ void TextureDataTuple::gpu_upload()
  *	\param format: colourspace format of texture
  *	\param feat: (default TEXTURE_FEATURE_STANDARD) texture features
  */
-void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat)
+void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(string,gdname),
+					   TextureFeatures feat)
 {
 	width = wdt;
 	height = hgt;
@@ -435,6 +484,8 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat
 	size_t __MemoryRange = width*height*_texture_formats[format].size*layercount;
 	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,__MemoryRange,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+	GPU_NAME(m_StagingBuffer,gdname+" Staging Buffer");
+	GPU_NAME(m_StagingMemory,gdname+" Staging Memory");
 	// TODO optimize, do not rely on coherent bit and flush explicitly later
 
 	// image buffer
@@ -526,6 +577,12 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat
 	// FIXME many of this does not need to happen over and over again for each gpupixelbuffer
 	// TODO maybe no 1:1 relationship for samplers. not every texture needs its own sampler
 
+	// image component debug naming
+	GPU_NAME(m_Texture,gdname+" Image");
+	GPU_NAME(m_TextureMemory,gdname+" Memory");
+	GPU_NAME(image_view,gdname+" Image View");
+	GPU_NAME(sampler,gdname+" Sampler");
+
 	// memory correlation & ready for load transfer
 	vkMapMemory(g_GPU.gpu,m_StagingMemory,0,__MemoryRange,0,&m_Data);
 
@@ -562,10 +619,11 @@ void Texture::register_subtexture(TextureData& data)
  *	\param format: texture colour channel format
  *	\param feat: bitwise texture features
  *	\param q: thread safe queue for texture vram upload
+ *	TODO amend
  *	\note this is ideally run in a subthread, for parallel texture import
  */
 void Texture::load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat,
-				   ThreadedQueue<TextureDataTuple>* q)
+				   ThreadedQueue<TextureDataTuple>* q DEBUG_PARAMETER_DEF(stringv,gdname))
 {
 	TextureData* p_Data = TEXTURE_DATA_MEMORY_POOL.acquire_memory();
 
@@ -574,20 +632,22 @@ void Texture::load(Texture* texture,TextureSource source,TextureFormat format,Te
 	{
 	case TEXTURE_SOURCE_TYPE_COLOUR: p_Data->load(source.source.colour);
 		break;
-	case TEXTURE_SOURCE_TYPE_IMAGE: p_Data->load(source.source.path);
+	case TEXTURE_SOURCE_TYPE_IMAGE: p_Data->load(source.source.path.c_str());
 		break;
-	case TEXTURE_SOURCE_TYPE_HDR: p_Data->load_hdr(source.source.path);
+	case TEXTURE_SOURCE_TYPE_HDR: p_Data->load_hdr(source.source.path.c_str());
 		break;
 	default: COMM_ERR("texture source type not supported, or source type is undefined");
 	};
 
 	// request texture buffer upload to vram in main gpu upload routine
-	q->push(TextureDataTuple{
+	TextureDataTuple __Tuple = {
 			.data = p_Data,
 			.texture = texture,
 			.format = format,
 			.features = feat
-		});
+	};
+	DBG_NAME(__Tuple,(string)gdname);
+	q->push(__Tuple);
 }
 
 /**
@@ -985,7 +1045,8 @@ f32 Font::estimate_wordlength(string& word,u32 offset)
  *	\param padding: (default 0) pixel space padding in between allocated subtextures
  *	\note cannot be executed in subthread, uses context bound to main thread in ogl version
  */
-void GPUPixelBuffer::allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat,u32 padding)
+void GPUPixelBuffer::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(string,gdname),
+							  TextureFeatures feat,u32 padding)
 {
 	dimensions_inv = vec2(1.f/wdt,1.f/hgt);
 	subtex_padding = padding;
@@ -994,7 +1055,7 @@ void GPUPixelBuffer::allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatur
 	memory_segments.push_back({ .extent = vec2(wdt+padding,hgt+padding) });
 
 	// allocate texture memory & handles
-	atlas.allocate(wdt,hgt,format,feat);
+	atlas.allocate(wdt,hgt,format,gdname,feat);
 }
 
 /**
@@ -1282,18 +1343,22 @@ void GPUPixelBuffer::gpu_upload(u8 channel)
  *	\param path: path to cubemap directory. this should contain posx until negz textures
  *	\param format: texture colourspace format
  *	\param q: target gpu upload queue
+ *	TODO amend
  *	\note this is intended to be called as a subthread, to stream in cubemap data alongside execution
  */
-void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q)
+void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q
+				   DEBUG_PARAMETER_DEF(stringv,gdname))
 {
 	cubemap->load_YUpLH(path,format);
-	q->push(TextureDataTuple {
+	TextureDataTuple __Tuple = {
 			.data = cubemap->data,
 			.texture = &cubemap->cubemap,
 			.format = format,
 			.features = TEXTURE_FEATURE_CUBEMAP_BIT,
-			.data_count = CUBEMAP_COMPONENT_CHANNEL_COUNT
-		});
+			.data_count = CUBEMAP_COMPONENT_CHANNEL_COUNT,
+	};
+	DBG_NAME(__Tuple,(string)gdname);
+	q->push(__Tuple);
 }
 
 /**
@@ -1315,12 +1380,8 @@ void Cubemap::load_colour(vec3 colour)
 void Cubemap::load_YUpLH(const char* path,TextureFormat fmt)
 {
 	std::filesystem::path __CmDir(path);
-	data[CUBEMAP_COMPONENT_CHANNEL_POSX].load((__CmDir/"posx.jpg").c_str());
-	data[CUBEMAP_COMPONENT_CHANNEL_NEGX].load((__CmDir/"negx.jpg").c_str());
-	data[CUBEMAP_COMPONENT_CHANNEL_NEGY].load((__CmDir/"posy.jpg").c_str());
-	data[CUBEMAP_COMPONENT_CHANNEL_POSY].load((__CmDir/"negy.jpg").c_str());
-	data[CUBEMAP_COMPONENT_CHANNEL_POSZ].load((__CmDir/"posz.jpg").c_str());
-	data[CUBEMAP_COMPONENT_CHANNEL_NEGZ].load((__CmDir/"negz.jpg").c_str());
+	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
+		data[i].load((__CmDir/COMPONENT_TEXTURE_NAMING[i]).c_str());
 }
 
 /**

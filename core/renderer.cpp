@@ -22,12 +22,45 @@ ThreadSignal _sprite_signal
 // ----------------------------------------------------------------------------------------------------
 // Materials
 
+// material channel load iteration info
+struct MaterialChannelInfo
+{
+	string nsuffix;
+	string psuffix;
+	TextureFormat format;
+};
+
+// destined texture information for each material texture channel
+const MaterialChannelInfo __material_channel_infos[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
+	{ "Albedo","_albedo",TEXTURE_FORMAT_SRGB },
+	{ "Normals","_normal",TEXTURE_FORMAT_RGBA },
+	{ "SurfaceMaterial","_material",TEXTURE_FORMAT_RGBA },
+	{ "Emission","_emission",TEXTURE_FORMAT_RGBA }
+};
+
+/**
+ *	TODO
+ */
+void Material::load(stringv id,const char* path)
+{
+	std::filesystem::path __Path(path);
+	for (u8 i=0;i<MATERIAL_COMPONENT_CHANNEL_COUNT;i++)
+	{
+		std::filesystem::path __CPath = __Path.parent_path()/__Path.stem()
+				.concat(__material_channel_infos[i].psuffix).concat(__Path.extension().string());
+		components[i] = (std::filesystem::exists(__CPath))
+			? g_Renderer.register_texture((string)id+__material_channel_infos[i].nsuffix,
+										  __CPath.string().c_str(),__material_channel_infos[i].format)
+			: Material::standards[i];
+	}
+}
+
 // standard neutral fallback materials for physical based lighting calculations
 Texture* Material::standards[MATERIAL_COMPONENT_CHANNEL_COUNT] = {
-	g_Renderer.register_texture(vec3(1.f)),
-	g_Renderer.register_texture(vec3(.5f,.5f,1)),
-	g_Renderer.register_texture(vec3(0,1,1)),
-	g_Renderer.register_texture(vec3(.0f))
+	g_Renderer.register_texture("DMCAlbedo",vec3(1.f)),
+	g_Renderer.register_texture("DMCNormals",vec3(.5f,.5f,1)),
+	g_Renderer.register_texture("DMCSurfaceMaterial",vec3(0,1,1)),
+	g_Renderer.register_texture("DMCEmission",vec3(.0f))
 };
 
 
@@ -714,7 +747,7 @@ void AnimatedMesh::_rc_transform_interpolation(MeshJoint& joint,mat4& parent_tra
  *	creation of uniform buffer object abstraction
  *	\param shader: shader pipeline, which carries the endpoint description of the draw the ubo will be bound on
  */
-void UniformBufferObject::create(lptr<ShaderPipeline> shader)
+void UniformBufferObject::create(ShaderPipeline* shader)
 {
 	shader->generate_ubo(dsets);
 	uniform.shader = shader;
@@ -799,11 +832,10 @@ void UniformBufferObject::attach_material(Material* material)
  *	\param sp: shader pipeline for batch draw
  *	\param obj_capacity: amount of allowed geometry to register
  */
-void GeometryBatch::assemble(lptr<ShaderPipeline> sp,size_t obj_capacity)
+void GeometryBatch::assemble(ShaderPipeline* sp,size_t obj_capacity)
 {
 	capacity = obj_capacity;
-	objects = (GeometryTuple*)malloc(sizeof(GeometryTuple)*capacity);
-	for (size_t i=0;i<capacity;i++) new (&objects[i]) GeometryTuple();
+	objects = new GeometryTuple[capacity];
 	shader = sp;
 }
 // TODO consider an object heap for a single allocation, then reference memory through pointers in batch
@@ -905,8 +937,7 @@ void GeometryBatch::render()
  */
 void GeometryBatch::vanish()
 {
-	for (size_t i=0;i<capacity;i++) objects[i].~GeometryTuple();
-	free(objects);
+	delete[] objects;
 	vbo.free();
 }
 
@@ -1084,9 +1115,10 @@ Renderer::Renderer()
 	// RESOURCE SETUP
 	// textures
 	m_GPUSpriteTextures.allocate(RENDERER_SPRITE_MEMORY_WIDTH,RENDERER_SPRITE_MEMORY_HEIGHT,
-								 TEXTURE_FORMAT_SRGB,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,ATLAS_SPRITES_PADDING);
+								 TEXTURE_FORMAT_SRGB,"Sprite Atlas",TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
+								 ATLAS_SPRITES_PADDING);
 	m_GPUFontTextures.allocate(RENDERER_FONT_MEMORY_WIDTH,RENDERER_FONT_MEMORY_HEIGHT,
-							   TEXTURE_FORMAT_MONOCHROME,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
+							   TEXTURE_FORMAT_MONOCHROME,"Font Atlas",TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
 							   ATLAS_FONT_PADDING);
 
 	// SHADERS
@@ -1115,32 +1147,52 @@ Renderer::Renderer()
 
 	// rendertargets
 	Framebuffer::setup_result(&RENDER_STAGES[RENDER_STAGE_RESULT_ASSEMBLY],m_ResultBuffers);
-	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].setup(TARGET_RESOLUTION_FULLSCREEN,
-													&RENDER_STAGES[RENDER_STAGE_FORWARD_DRAW]);
-	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].setup(TARGET_RESOLUTION_FULLSCREEN,
-													 &RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]);
-	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(TARGET_RESOLUTION_SHADOWPROJ,
-														 &RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]);
+	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].setup(
+			TARGET_RESOLUTION_FULLSCREEN,&RENDER_STAGES[RENDER_STAGE_FORWARD_DRAW]
+			DEBUG_PARAMETER("Forward Draw"));
+	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].setup(
+			TARGET_RESOLUTION_FULLSCREEN,&RENDER_STAGES[RENDER_STAGE_GEOMETRY_PASS]
+			DEBUG_PARAMETER("Geometry Pass"));
+	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(
+			TARGET_RESOLUTION_SHADOWPROJ,&RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]
+			DEBUG_PARAMETER("Shadow Projection"));
+	m_IrradianceMap.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_PROCESSING]
+						  DEBUG_PARAMETER("Irradiance Processing"),FRAMEBUFFER_FEATURE_BUFFER_READBACK);
+	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture later
 
 	// setup default pipelines
 	m_SpritePipeline = register_pipeline(
-			"./shader/vulkan/bin/sprite.vert","./shader/vulkan/bin/sprite.frag",
+			"Sprite","./shader/vulkan/bin/sprite.vert","./shader/vulkan/bin/sprite.frag",
 			TARGET_RESOLUTION_RESULT,RENDER_STAGE_RESULT_ASSEMBLY,SPF_FLIPPED|SPF_BLENDING);
-	m_TextPipeline = register_pipeline("./shader/vulkan/bin/text.vert","./shader/vulkan/bin/text.frag",
+	m_TextPipeline = register_pipeline(
+			"Text","./shader/vulkan/bin/text.vert","./shader/vulkan/bin/text.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_RESULT_ASSEMBLY,SPF_FLIPPED|SPF_BLENDING);
-	m_TargetPipeline = register_pipeline("./shader/vulkan/bin/pbs.vert","./shader/vulkan/bin/pbs.frag",
+	m_TargetPipeline = register_pipeline(
+			"Rendertarget","./shader/vulkan/bin/pbs.vert","./shader/vulkan/bin/pbs.frag",
 			TARGET_RESOLUTION_RESULT,RENDER_STAGE_RESULT_ASSEMBLY,SPF_DEFAULT);
 	// FIXME target depth recording should be unnecessary
 
 	// pipelines, setup for deferred scene processing
 	m_GeometryPassPipeline = register_pipeline(
-			"./shader/vulkan/bin/gpass.vert","./shader/vulkan/bin/gpass.frag",
+			"GPass","./shader/vulkan/bin/gpass.vert","./shader/vulkan/bin/gpass.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT
 		);
 	m_ShadowPassPipeline = register_pipeline(
-			"./shader/vulkan/bin/shadow.vert","./shader/vulkan/bin/shadow.frag",
+			"ShadowPass","./shader/vulkan/bin/shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_SHADOWPROJ,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED
 		);
+
+	// setup development preprocessing pipelines
+#ifdef DEBUG
+	m_IBLDiffusePipeline = register_pipeline(
+			"IBLDiff","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/ibldiff.frag",
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_DEFAULT
+		);
+	m_IBLSpecularPipeline = register_pipeline(
+			"IBLSpec","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/iblspec.frag",
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_DEFAULT
+		);
+#endif
 
 	// upload 2D coordinate system
 	m_UBufferMem.strafo.view = g_CoordinateSystem.view;
@@ -1207,15 +1259,18 @@ Renderer::Renderer()
  */
 void Renderer::precalculate()
 {
+	// calculate animation key interpolations
 	for (AnimatedMesh* p_Mesh : m_AnimatingMeshes) p_Mesh->animate();
-	for (GeometryBatch& p_Batch : m_GeometryBatches)
+
+	// update animation data in geometry batches
+	for (GeometryBatch* p_Batch : m_GeometryBatches)
 	{
-		for (AnimatedMesh* p_Mesh : p_Batch.anim_meshes)
+		for (AnimatedMesh* p_Mesh : p_Batch->anim_meshes)
 			p_Mesh->update();
 	}
-	for (GeometryBatch& p_Batch : m_DeferredGeometryBatches)
+	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches)
 	{
-		for (AnimatedMesh* p_Mesh : p_Batch.anim_meshes)
+		for (AnimatedMesh* p_Mesh : p_Batch->anim_meshes)
 			p_Mesh->update();
 	}
 }
@@ -1236,10 +1291,10 @@ inline void _update_shadow(list<ShadowGeometryBatch>& gb,list<ShadowParticleBatc
  *	\param gb: registered geometry batches for this purpose
  *	\param pb: registered particle batches for this purpose
  */
-inline void _update_geometry(list<GeometryBatch>& gb,list<ParticleBatch>& pb)
+inline void _update_geometry(Registry<string,GeometryBatch>& gb,Registry<string,ParticleBatch>& pb)
 {
-	for (GeometryBatch& p_GB : gb) p_GB.render();
-	for (ParticleBatch& p_PB : pb) p_PB.render();
+	for (GeometryBatch* p_GB : gb) p_GB->render();
+	for (ParticleBatch* p_PB : pb) p_PB->render();
 }
 
 /**
@@ -1247,6 +1302,13 @@ inline void _update_geometry(list<GeometryBatch>& gb,list<ParticleBatch>& pb)
  */
 void Renderer::update()
 {
+	// camera update
+	m_UBufferMem.otrafo.view = g_Camera.view;
+	m_UBufferMem.otrafo.proj = g_Camera.proj;
+	m_UBufferMem.camera.position = g_Camera.position;
+	// TODO dont copy over like this
+
+	// vram updates
 	_gpu_upload();
 	_update_uniforms();
 
@@ -1287,13 +1349,19 @@ void Renderer::vanish()
 {
 #ifdef VKBUILD
 	// clean pipelines
-	for (ShaderPipeline& p_ShaderPipeline : m_ShaderPipelines) p_ShaderPipeline.vanish();
-	for (GeometryBatch& p_Batch : m_GeometryBatches) p_Batch.vanish();
-	for (GeometryBatch& p_Batch : m_DeferredGeometryBatches) p_Batch.vanish();
+	for (std::pair<const string,ShaderPipeline>& p_Pipeline : m_ShaderPipelines) p_Pipeline.second.vanish();
+
+	// clean batches
+	// there is no vanish call for particle batches, because all that happens during that is free of vbo & ibo.
+	// this is only a pseudo-free, marking preallocated memory segments from the vbo memory pool as released.
+	// for the final cleanup, this is not necessary, the entire memory pool is removed as one anyway
+	for (GeometryBatch* p_Batch : m_GeometryBatches) p_Batch->vanish();
+	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches) p_Batch->vanish();
 
 	// clean framebuffers
+	m_IrradianceMap.vanish();
 	for (Framebuffer& p_ResultBuffer : m_ResultBuffers) p_ResultBuffer.vanish();
-	for (u8 i=0;i<RENDER_STAGE_COUNT-1;i++) m_Framebuffers[i].vanish();
+	for (u8 i=0;i<RENDER_STAGE_DYNAMICFB_LIMIT;i++) m_Framebuffers[i].vanish();
 	for (u8 i=0;i<RENDER_STAGE_COUNT;i++) g_GPU.free(RENDER_STAGES[i].render_pass);
 
 	// clear pixel buffers
@@ -1301,17 +1369,17 @@ void Renderer::vanish()
 	m_GPUFontTextures.atlas.vanish();
 
 	// clear registered textures
-	for (size_t i=0;i<m_MeshTextures.active_range;i++)
+	for (Texture* p_Texture : m_MeshTextures)
 	{
-		if (!m_MeshTextures.mem[i].allocated) continue;
-		m_MeshTextures.mem[i].vanish();
+		if (!p_Texture->allocated) continue;
+		p_Texture->vanish();
 	}
 
 	// clear registered cubemaps
-	for (size_t i=0;i<m_Cubemaps.active_range;i++)
+	for (Cubemap* p_Cubemap : m_Cubemaps)
 	{
-		if (!m_Cubemaps.mem[i].cubemap.allocated) continue;
-		m_Cubemaps.mem[i].vanish();
+		if (!p_Cubemap->cubemap.allocated) continue;
+		p_Cubemap->vanish();
 	}
 
 	// clear vbo & ubo buffer memory
@@ -1482,19 +1550,18 @@ void Renderer::delete_text(lptr<Text> text)
  *	this will create a subthread, that generates colour texture parallel to further program execution
  *	\param colour: colour vector, defining texture data
  *	\param format: (default TEXTURE_FORMAT_RGBA) texture colourspace format
+ *	TODO amend
  *	\returns pointer to generated texture in ram, referencing generated colour texture in vram
  */
-Texture* Renderer::register_texture(vec3 colour,TextureFormat format)
+Texture* Renderer::register_texture(stringv id,vec3 colour,TextureFormat format)
 {
 	COMM_LOG("mesh texture register colour v(%f,%f,%f)",colour.x,colour.y,colour.z);
 	COMM_ERR_COND(format==TEXTURE_FORMAT_MONOCHROME,
 				  "monochrome format should not be set for textures, defined by a colour vector");
-	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
-	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_COLOUR };
-	__Source.source.colour = colour;
-	new(p_Texture) Texture();
+	Texture* p_Texture = m_MeshTextures.entry((string)id);
+	TextureSource __Source = TextureSource(colour);
 	thread __LoadThread(Texture::load,p_Texture,__Source,format,TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,
-						&m_TextureUploadQueue);
+						&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1504,16 +1571,15 @@ Texture* Renderer::register_texture(vec3 colour,TextureFormat format)
  *	\param path: path to texture file
  *	\param format: (default TEXTURE_FORMAT_RGBA) texture colourspace format
  *	\param feat: (default TEXTURE_FEATURE_STANDARD) bitwise texture features
+ *	TODO amend
  *	\returns pointer to texture in ram, referencing texture in vram
  */
-Texture* Renderer::register_texture(const char* path,TextureFormat format,TextureFeatures feat)
+Texture* Renderer::register_texture(stringv id,const char* path,TextureFormat format,TextureFeatures feat)
 {
 	COMM_LOG("mesh texture register of %s",path);
-	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
-	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_IMAGE };
-	__Source.source.path = path;
-	new(p_Texture) Texture();
-	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat,&m_TextureUploadQueue);
+	Texture* p_Texture = m_MeshTextures.entry((string)id);
+	TextureSource __Source = TextureSource(path,TEXTURE_SOURCE_TYPE_IMAGE);
+	thread __LoadThread(Texture::load,p_Texture,__Source,format,feat,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1529,19 +1595,14 @@ Texture* Renderer::register_texture(const char* path,TextureFormat format,Textur
  *			in colour vec3(0,1,1). no metallic, full diffuse, full ao multiplication (no ambient occlusion)
  *	\param emission: (default nullptr) surface emission map, for self irradiance without outside lighting.
  *			default results in colour vec3(0,0,0), no self emission of light by the surface.
+ *	TODO amend
  *	\returns pointer to registered material for mapping onto a object per ubo
  */
-Material* Renderer::register_material(Texture* albedo,Texture* normals,Texture* materials,Texture* emission)
+Material* Renderer::register_material(stringv id,const char* path)
 {
-	COMM_ERR_COND(albedo==nullptr,"albedo texture must be provided in material creation");
-	Material* p_Material = &m_Materials.mem[m_Materials.next_free()];
-	p_Material->components[MATERIAL_COMPONENT_CHANNEL_ALBEDO] = albedo;
-	p_Material->components[MATERIAL_COMPONENT_CHANNEL_NORMAL]
-			= (normals!=nullptr) ? normals : Material::standards[MATERIAL_COMPONENT_CHANNEL_NORMAL];
-	p_Material->components[MATERIAL_COMPONENT_CHANNEL_MATERIAL]
-			= (materials!=nullptr) ? materials : Material::standards[MATERIAL_COMPONENT_CHANNEL_MATERIAL];
-	p_Material->components[MATERIAL_COMPONENT_CHANNEL_EMISSION]
-			= (emission!=nullptr) ? emission : Material::standards[MATERIAL_COMPONENT_CHANNEL_EMISSION];
+	COMM_LOG("material channel pattern register at %s",path);
+	Material* p_Material = m_Materials.entry((string)id);
+	p_Material->load(id,path);
 	return p_Material;
 }
 
@@ -1550,12 +1611,13 @@ Material* Renderer::register_material(Texture* albedo,Texture* normals,Texture* 
  *	\param path: path to cubemap directory. this should contain posx until negz textures
  *	\param format: texture colourspace format
  *	\returns pointer to registered cubemap for mapping onto a skybox per samplerCube
+ *	TODO format has default
+ *	TODO amend
  */
-Cubemap* Renderer::register_cubemap_classical(const char* path,TextureFormat format)
+Cubemap* Renderer::register_cubemap_classical(stringv id,const char* path,TextureFormat format)
 {
-	Cubemap* p_Cubemap = &m_Cubemaps.mem[m_Cubemaps.next_free()];
-	new(p_Cubemap) Cubemap();
-	thread __LoadThread(Cubemap::load,p_Cubemap,path,format,&m_TextureUploadQueue);
+	Cubemap* p_Cubemap = m_Cubemaps.entry((string)id);
+	thread __LoadThread(Cubemap::load,p_Cubemap,path,format,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Cubemap;
 }
@@ -1565,16 +1627,15 @@ Cubemap* Renderer::register_cubemap_classical(const char* path,TextureFormat for
  *	\param path: path to single .hdr texture
  *	\note this requires an .hdr irradiance map, will be packed into 4-byte unsigned float format
  *	\returns pointer to registered cubemap for mapping onto a skybox by cubemap_hdr.frag shader
+ *	TODO amend
  */
-Texture* Renderer::register_cubemap_hdr(const char* path)
+Texture* Renderer::register_cubemap_hdr(stringv id,const char* path)
 {
 	COMM_LOG("hdr irradiance texture register of %s",path);
-	Texture* p_Texture = &m_MeshTextures.mem[m_MeshTextures.next_free()];
-	TextureSource __Source = { .type = TEXTURE_SOURCE_TYPE_HDR };
-	__Source.source.path = path;
-	new(p_Texture) Texture();
+	Texture* p_Texture = m_MeshTextures.entry((string)id);
+	TextureSource __Source = TextureSource(path,TEXTURE_SOURCE_TYPE_HDR);
 	thread __LoadThread(Texture::load,p_Texture,__Source,TEXTURE_FORMAT_RGBu11,
-						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue);
+						TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Texture;
 }
@@ -1587,13 +1648,14 @@ Texture* Renderer::register_cubemap_hdr(const char* path)
  *	\param rs: render stage, the new pipeline will operate within
  *	\param feat: enabled/active features during shader pipeline processing
  *	\returns registered shader pipeline
+ *	TODO amend
  */
-lptr<ShaderPipeline> Renderer::register_pipeline(const char* vs,const char* fs,TargetResolution tr,
-												 RenderStage rs,u32 feat)
+ShaderPipeline* Renderer::register_pipeline(stringv id,const char* vs,const char* fs,TargetResolution tr,
+											RenderStage rs,u32 feat)
 {
 	COMM_LOG_COND(rs>=RENDER_STAGE_COUNT,"no custom pipelines for this stage allowed");
-	m_ShaderPipelines.push_back(ShaderPipeline());
-	lptr<ShaderPipeline> p_Pipeline = std::prev(m_ShaderPipelines.end());
+	string __ID = (string)id;
+	ShaderPipeline* p_Pipeline = &(m_ShaderPipelines[__ID] = ShaderPipeline(__ID));
 	p_Pipeline->assemble(tr,vs,fs,RENDER_STAGES[rs],feat);
 	return p_Pipeline;
 }
@@ -1604,11 +1666,15 @@ lptr<ShaderPipeline> Renderer::register_pipeline(const char* vs,const char* fs,T
  *	\param pipeline: shader pipeline, handling pixel output for newly created batch
  *	\param size: amount of allowed geometry registrations
  *	\returns pointer to created triangle mesh batch
+ *	TODO amend
  */
-lptr<GeometryBatch> Renderer::register_geometry_batch(lptr<ShaderPipeline> pipeline,size_t size)
+GeometryBatch* Renderer::register_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size)
 {
-	m_GeometryBatches.push_back({  });
-	lptr<GeometryBatch> p_Batch = std::prev(m_GeometryBatches.end());
+	string __ID = (string)id;
+	GeometryBatch* p_Batch = m_GeometryBatches.entry(__ID,{
+			.rkey = __ID,
+			.rstage = RENDER_STAGE_FORWARD_DRAW
+		});
 	p_Batch->assemble(pipeline,size);
 	return p_Batch;
 }
@@ -1617,24 +1683,28 @@ lptr<GeometryBatch> Renderer::register_geometry_batch(lptr<ShaderPipeline> pipel
  *	register particle batch
  *	\param pipeline: shader pipeline, handling pixel output for newly created batch
  *	\returns pointer to created particle batch
+ *	TODO amend
  */
-lptr<ParticleBatch> Renderer::register_particle_batch(lptr<ShaderPipeline> pipeline)
+ParticleBatch* Renderer::register_particle_batch(stringv id,ShaderPipeline* pipeline)
 {
-	m_ParticleBatches.push_back({ .shader = pipeline });
-	return std::prev(m_ParticleBatches.end());
+	string __ID = (string)id;
+	ParticleBatch* p_Batch = m_ParticleBatches.entry(__ID,{
+			.shader = pipeline,
+			.rkey = __ID,
+			.rstage = RENDER_STAGE_FORWARD_DRAW,
+		});
+	return p_Batch;
 }
 
 /**
  *	register phyiscal mesh batch with standard geometry pass shader
  *	\param size: amount of allowed geometry registrations
  *	\returns pointer to created physical mesh batch
+ *	TODO amend
  */
-lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(size_t size)
+GeometryBatch* Renderer::register_deferred_geometry_batch(stringv id,size_t size)
 {
-	m_DeferredGeometryBatches.push_back({  });
-	lptr<GeometryBatch> p_Batch = std::prev(m_DeferredGeometryBatches.end());
-	p_Batch->assemble(m_GeometryPassPipeline,size);
-	return p_Batch;
+	return register_deferred_geometry_batch(id,m_GeometryPassPipeline,size);
 }
 
 /**
@@ -1642,11 +1712,15 @@ lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(size_t size)
  *	\param pipeline: shader pipeline, handling physical pass for newly created batch
  *	\param size: amount of allowed geometry registrations
  *	\returns pointer to created physical mesh batch
+ *	TODO amend
  */
-lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(lptr<ShaderPipeline> pipeline,size_t size)
+GeometryBatch* Renderer::register_deferred_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size)
 {
-	m_DeferredGeometryBatches.push_back({  });
-	lptr<GeometryBatch> p_Batch = std::prev(m_DeferredGeometryBatches.end());
+	string __ID = (string)id;
+	GeometryBatch* p_Batch = m_DeferredGeometryBatches.entry(__ID,{
+			.rkey = __ID,
+			.rstage = RENDER_STAGE_GEOMETRY_PASS
+		});
 	p_Batch->assemble(pipeline,size);
 	return p_Batch;
 }
@@ -1655,18 +1729,24 @@ lptr<GeometryBatch> Renderer::register_deferred_geometry_batch(lptr<ShaderPipeli
  *	register phyiscal particle batch
  *	\param pipeline: shader pipeline, handling physical pass for newly created batch
  *	\returns pointer to created physical particle batch
+ *	TODO amend
  */
-lptr<ParticleBatch> Renderer::register_deferred_particle_batch(lptr<ShaderPipeline> pipeline)
+ParticleBatch* Renderer::register_deferred_particle_batch(stringv id,ShaderPipeline* pipeline)
 {
-	m_DeferredParticleBatches.push_back({ .shader = pipeline });
-	return std::prev(m_DeferredParticleBatches.end());
+	string __ID = (string)id;
+	ParticleBatch* p_Batch = m_DeferredParticleBatches.entry(__ID,{
+			.shader = pipeline,
+			.rkey = __ID,
+			.rstage = RENDER_STAGE_GEOMETRY_PASS,
+		});
+	return p_Batch;
 }
 
 /**
  *	allow a geometry batch to cast shadows onto the scene
  *	\param b: pointer to casting geometry batch
  */
-void Renderer::register_shadow_batch(lptr<GeometryBatch> b)
+void Renderer::register_shadow_batch(GeometryBatch* b)
 {
 	// register geometry batch
 	m_ShadowGeometryBatches.push_back({
@@ -1680,7 +1760,7 @@ void Renderer::register_shadow_batch(lptr<GeometryBatch> b)
  *	\param b: pointer to casting geometry batch
  *	\param pipeline: pointer to custom shadow pass shader pipeline
  */
-void Renderer::register_shadow_batch(lptr<GeometryBatch> b,lptr<ShaderPipeline> pipeline)
+void Renderer::register_shadow_batch(GeometryBatch* b,ShaderPipeline* pipeline)
 {
 	// register geometry batch
 	m_ShadowGeometryBatches.push_back({
@@ -1694,7 +1774,7 @@ void Renderer::register_shadow_batch(lptr<GeometryBatch> b,lptr<ShaderPipeline> 
  *	\param b: pointer to casting particle batch
  *	\param pipeline: pointer to custom shadow pass shader pipeline
  */
-void Renderer::register_shadow_batch(lptr<ParticleBatch> b,lptr<ShaderPipeline> pipeline)
+void Renderer::register_shadow_batch(ParticleBatch* b,ShaderPipeline* pipeline)
 {
 	m_ShadowParticleBatches.push_back({
 			.batch = b,
@@ -1755,12 +1835,88 @@ PointLight* Renderer::add_pointlight(vec3 position,vec3 colour,f32 intensity,f32
 }
 
 /**
+ *	TODO
+ */
+void Renderer::capture_irradiance_map(vec3 position)
+{
+	COMM_AWT("preprocessing lightmaps");
+	CameraCube __Camera = CameraCube(position);
+	// TODO maybe introduce a safeguard instead, that prevent the rp from being created twice, then rm feature
+
+	// force result & flip early, then execute load instructions
+	g_Frame.update();
+	g_Frame.clear();
+	_gpu_upload();
+
+	// forward capture
+	m_UBufferMem.otrafo.proj = __Camera.proj;
+	m_UBufferMem.camera.position = __Camera.position;
+	for (u8 i=0;i<6;i++)
+	{
+		// set projection face & capture scene
+		m_UBufferMem.otrafo.view = __Camera.view[i];
+		_update_uniforms();
+
+		// calculate diffuse result
+		// TODO synchronize readyness of the first capture with the processing of the second just like in
+		//		Renderer::update(), this should not require a second set of update & swap
+		m_IrradianceMap.record(i);
+		_update_geometry(m_GeometryBatches,m_ParticleBatches);
+		m_IrradianceMap.stop(i);
+
+		// finish face projection process
+		g_Frame.update();
+		g_Frame.clear();
+	}
+
+	// TODO calculate diffuse result
+	// TODO calculate specular result
+
+	// exfiltrate buffer image
+	m_IrradianceMap.memory_readback();
+
+	// force immediate execution
+	g_Frame.update();
+	g_GPU.expect_idle();
+	g_Frame.clear();
+
+	// write buffer image
+	m_IrradianceMap.write_capture("./res/ibl/bake/russia/");
+
+	COMM_CNF();
+}
+
+/**
  *	register animated mesh for automatic animation
  *	\param mesh: address of mesh to automatically animate
  */
 void Renderer::animate(AnimatedMesh* mesh)
 {
 	m_AnimatingMeshes.push_back(mesh);
+}
+
+/**
+ *	TODO
+ */
+void Renderer::unload(GeometryBatch* e)
+{
+	e->vanish();
+	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_GeometryBatches.remove(e->rkey);
+	else m_DeferredGeometryBatches.remove(e->rkey);
+}
+
+void Renderer::unload(ParticleBatch* e)
+{
+	e->vanish();
+	if (e->rstage==RENDER_STAGE_FORWARD_DRAW) m_ParticleBatches.remove(e->rkey);
+	else m_DeferredParticleBatches.remove(e->rkey);
+}
+// TODO also automatically unload references to the passed batch in shadow batch tuple
+
+void Renderer::unload(ShaderPipeline* e)
+{
+	e->vanish();
+	m_ShaderPipelines.erase(e->rkey);
 }
 
 /**
@@ -1820,12 +1976,6 @@ void Renderer::_update_target()
  */
 void Renderer::_update_uniforms()
 {
-	// camera update
-	m_UBufferMem.otrafo.view = g_Camera.view;
-	m_UBufferMem.otrafo.proj = g_Camera.proj;
-	m_UBufferMem.camera.position = g_Camera.position;
-	// TODO dont copy over like this
-
 	// update global set
 	g_UniformBuffer.write(&m_UBufferMem,sizeof(UniformBufferMemory),m_GlobalSetOffset);
 	m_GlobalDescriptorSet.update_frame();
@@ -1835,12 +1985,12 @@ void Renderer::_update_uniforms()
 	m_TextUBO.update();
 
 	// iterate registered geometry batches for uniform updates
-	for (GeometryBatch& p_Batch : m_GeometryBatches) p_Batch.update();
-	for (GeometryBatch& p_Batch : m_DeferredGeometryBatches) p_Batch.update();
+	for (GeometryBatch* p_Batch : m_GeometryBatches) p_Batch->update();
+	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches) p_Batch->update();
 
 	// iterate registered geometry batches for uniform updates
-	for (ParticleBatch& p_Batch : m_ParticleBatches) p_Batch.update_uniform();
-	for (ParticleBatch& p_Batch : m_DeferredParticleBatches) p_Batch.update_uniform();
+	for (ParticleBatch* p_Batch : m_ParticleBatches) p_Batch->update_uniform();
+	for (ParticleBatch* p_Batch : m_DeferredParticleBatches) p_Batch->update_uniform();
 }
 
 /**
