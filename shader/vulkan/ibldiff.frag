@@ -5,8 +5,11 @@ layout(location = 0) in vec2 EdgeCoordinates;
 
 layout(location = 0) out vec4 pixelColour;
 
+// buffers
+layout(set = 0,binding = 4) uniform sampler2D fpass_colour;
+
 
 void main()
 {
-	pixelColour = vec4(EdgeCoordinates,0,1);
+	pixelColour = texture(fpass_colour,EdgeCoordinates);
 }

@@ -9,7 +9,7 @@ void Lightmap::irradiance_capture()
 	// pipeline & batch
 	ShaderPipeline* __Pipeline = g_Renderer.register_pipeline(
 			"CubemapProj","./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
-			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_CUBEMAP_CAPTURE,SPF_FLIPPED);
+			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 	GeometryBatch* __Batch = g_Renderer.register_geometry_batch("ForwardIrradiance",__Pipeline,1);
 
 	// capture subject

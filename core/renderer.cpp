@@ -1156,8 +1156,6 @@ Renderer::Renderer()
 	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(
 			TARGET_RESOLUTION_SHADOWPROJ,&RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]
 			DEBUG_PARAMETER("Shadow Projection"));
-	m_CubeCapture.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_CUBEMAP_CAPTURE]
-						DEBUG_PARAMETER("Face Irradiance Capture"));
 	m_IrradianceMap.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_PROCESSING]
 						  DEBUG_PARAMETER("Irradiance Processing"),FRAMEBUFFER_FEATURE_BUFFER_READBACK);
 	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture later
@@ -1170,7 +1168,7 @@ Renderer::Renderer()
 			"Text","./shader/vulkan/bin/text.vert","./shader/vulkan/bin/text.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_RESULT_ASSEMBLY,SPF_FLIPPED|SPF_BLENDING);
 	m_TargetPipeline = register_pipeline(
-			"Rendertarget","./shader/vulkan/bin/pbs.vert","./shader/vulkan/bin/pbs.frag",
+			"Rendertarget","./shader/vulkan/bin/target.vert","./shader/vulkan/bin/pbs.frag",
 			TARGET_RESOLUTION_RESULT,RENDER_STAGE_RESULT_ASSEMBLY,SPF_DEFAULT);
 	// FIXME target depth recording should be unnecessary
 
@@ -1187,12 +1185,12 @@ Renderer::Renderer()
 	// setup development preprocessing pipelines
 #ifdef DEBUG
 	m_IBLDiffusePipeline = register_pipeline(
-			"IBLDiff","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/ibldiff.frag",
-			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_CUBEMAP_CAPTURE,SPF_DEFAULT
+			"IBLDiff","./shader/vulkan/bin/target.vert","./shader/vulkan/bin/ibldiff.frag",
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_DEFAULT
 		);
 	m_IBLSpecularPipeline = register_pipeline(
-			"IBLSpec","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/iblspec.frag",
-			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_CUBEMAP_CAPTURE,SPF_DEFAULT
+			"IBLSpec","./shader/vulkan/bin/target.vert","./shader/vulkan/bin/iblspec.frag",
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_DEFAULT
 		);
 #endif
 
@@ -1310,34 +1308,13 @@ void Renderer::update()
 	m_UBufferMem.camera.position = g_Camera.position;
 	// TODO dont copy over like this
 
+	// vram updates & render
 	_gpu_upload();
-	_update_uniforms();
-
-	// shadow pass
-	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].record();
-	_update_shadow(m_ShadowGeometryBatches,m_ShadowParticleBatches);
-	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].stop();
-
-	// record scene, deferred component
-	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].record();
-	_update_geometry(m_DeferredGeometryBatches,m_DeferredParticleBatches);
-	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].stop();
-
-	// record scene, forward component
-	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].record();
-	_update_geometry(m_GeometryBatches,m_ParticleBatches);
-	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].stop();
-
-	// transition depth results
-	Texture::transition_depth_texture(
-			m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].attachment_images[FORWARD_BUFFER_CHANNEL_DEPTH]);
-	Texture::transition_depth_texture(
-			m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].attachment_images[DEFERRED_BUFFER_CHANNEL_DEPTH]);
-	Texture::transition_depth_texture(m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].attachment_images[0]);
+	_render_scene();
 
 	// result assembly
 	m_ResultBuffers[g_Frame.frame_id].record();
-	_update_target();
+	_update_target(m_TargetPipeline);
 	_update_sprites();
 	_update_text();
 	m_ResultBuffers[g_Frame.frame_id].stop();
@@ -1360,7 +1337,6 @@ void Renderer::vanish()
 	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches) p_Batch->vanish();
 
 	// clean framebuffers
-	m_CubeCapture.vanish();
 	m_IrradianceMap.vanish();
 	for (Framebuffer& p_ResultBuffer : m_ResultBuffers) p_ResultBuffer.vanish();
 	for (u8 i=0;i<RENDER_STAGE_DYNAMICFB_LIMIT;i++) m_Framebuffers[i].vanish();
@@ -1845,34 +1821,25 @@ void Renderer::capture_irradiance_map(vec3 position)
 	CameraCube __Camera = CameraCube(position);
 	// TODO maybe introduce a safeguard instead, that prevent the rp from being created twice, then rm feature
 
-	// force result & flip early
+	// force result & flip early, then execute load instructions
 	g_Frame.update();
 	g_Frame.clear();
-
-	// update characteristics
 	_gpu_upload();
-	// FIXME this does not have to update everything, only forward is captured
 
 	// forward capture
 	m_UBufferMem.otrafo.proj = __Camera.proj;
 	m_UBufferMem.camera.position = __Camera.position;
 	for (u8 i=0;i<6;i++)
 	{
-		// face projection setup
+		// set projection face & capture scene
 		m_UBufferMem.otrafo.view = __Camera.view[i];
-		_update_uniforms();
-
-		// record forward batches
-		m_CubeCapture.record();
-		_update_geometry(m_GeometryBatches,m_ParticleBatches);
-		m_CubeCapture.stop();
+		_render_scene();
 
 		// calculate diffuse result
 		// TODO synchronize readyness of the first capture with the processing of the second just like in
 		//		Renderer::update(), this should not require a second set of update & swap
 		m_IrradianceMap.record(i);
-		//m_TargetVertexArray.bind();
-		// TODO
+		_update_target(m_IBLDiffusePipeline);
 		m_IrradianceMap.stop(i);
 
 		// calculate specular result
@@ -1931,6 +1898,36 @@ void Renderer::unload(ShaderPipeline* e)
 }
 
 /**
+ *	TODO
+ */
+void Renderer::_render_scene()
+{
+	_update_uniforms();
+
+	// shadow pass
+	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].record();
+	_update_shadow(m_ShadowGeometryBatches,m_ShadowParticleBatches);
+	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].stop();
+
+	// record scene, deferred component
+	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].record();
+	_update_geometry(m_DeferredGeometryBatches,m_DeferredParticleBatches);
+	m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].stop();
+
+	// record scene, forward component
+	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].record();
+	_update_geometry(m_GeometryBatches,m_ParticleBatches);
+	m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].stop();
+
+	// transition depth results
+	Texture::transition_depth_texture(
+			m_Framebuffers[RENDER_STAGE_FORWARD_DRAW].attachment_images[FORWARD_BUFFER_CHANNEL_DEPTH]);
+	Texture::transition_depth_texture(
+			m_Framebuffers[RENDER_STAGE_GEOMETRY_PASS].attachment_images[DEFERRED_BUFFER_CHANNEL_DEPTH]);
+	Texture::transition_depth_texture(m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].attachment_images[0]);
+}
+
+/**
  *	update draw of all registered sprites
  */
 void Renderer::_update_sprites()
@@ -1974,10 +1971,10 @@ void Renderer::_update_text()
 /**
  *	draw final frame result
  */
-void Renderer::_update_target()
+void Renderer::_update_target(ShaderPipeline* shader)
 {
 	m_TargetVertexArray.bind();
-	m_TargetPipeline->enable();
+	shader->enable();
 	m_GlobalDescriptorSet.bind(m_TargetPipeline->pipeline_layout);
 	vkCmdDraw(g_GPU.acquire_graphical_command_buffer()->buffer,6,1,0,0);
 }
