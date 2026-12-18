@@ -12,7 +12,8 @@ enum FramebufferFeatures : u8
 {
 	FRAMEBUFFER_FEATURE_STANDARD,
 	FRAMEBUFFER_FEATURE_SKIP_RPGEN = 1,
-	FRAMEBUFFER_FEATURE_BUFFER_READBACK = 1<<1,
+	FRAMEBUFFER_FEATURE_CUBED_BUFFER = 1<<1,
+	FRAMEBUFFER_FEATURE_BUFFER_READBACK = 1<<2,
 };
 
 // format tuple, important information for render pass creation

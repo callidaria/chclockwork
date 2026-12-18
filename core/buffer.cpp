@@ -8,9 +8,9 @@
  *	setup output framebuffer and allocate to satisfy given shader pipeline
  *	\param res: target frame resolution dimension type
  *	\param rp: related render pass, this defines this framebuffer as the target of the render pass result
- *	TODO amend
  *	\param result_buffer: (default -1) >-1 if render pass has result defined and attaches frame
  *			indexed by this variable
+ *	TODO amend
  */
 void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(string,gdname),
 						FramebufferFeatures feat,s16 result_buffer)
@@ -269,9 +269,10 @@ void Framebuffer::_create_render_pass(RenderPass* rp)
  *	\param dim: frame dimension info, passed from framebuffer
  *	\param format: colourspace format
  *	\param usage: framebuffer component purpose (colour/depth)
+ *	TODO amend
  */
 inline void _generate_framebuffer_image(VkImage* img,FrameDimensions* dim,VkFormat format,
-										VkImageUsageFlags usage)
+										VkImageUsageFlags usage,u32 layers)
 {
 	VkImageCreateInfo __ImageInfo = {  };
 	__ImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -280,7 +281,7 @@ inline void _generate_framebuffer_image(VkImage* img,FrameDimensions* dim,VkForm
 	__ImageInfo.extent.height = dim->extent.height;
 	__ImageInfo.extent.depth = 1;
 	__ImageInfo.mipLevels = 1;
-	__ImageInfo.arrayLayers = 1;
+	__ImageInfo.arrayLayers = layers;
 	__ImageInfo.format = format;
 	__ImageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 	__ImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -343,7 +344,8 @@ inline void Framebuffer::_define_colour_component(u8 i,VkFormat format,s16 rb)
 	_generate_framebuffer_image(
 			&attachment_images[i],pm_FrameDimension,format,
 			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT
-			|VK_IMAGE_USAGE_TRANSFER_SRC_BIT*(!!(m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK))
+			|VK_IMAGE_USAGE_TRANSFER_SRC_BIT*(!!(m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK)),
+			1+5*(!!m_Features&FRAMEBUFFER_FEATURE_CUBED_BUFFER)
 		);
 	g_GPU.allocate_vram(m_AttachmentMemory[i],attachment_images[i]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[i],m_AttachmentMemory[i],0);
@@ -368,7 +370,8 @@ inline void Framebuffer::_define_depth_component(u8 depth_channel)
 #ifdef VKBUILD
 	_generate_framebuffer_image(
 			&attachment_images[depth_channel],pm_FrameDimension,g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],
-			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
+			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
+			1+5*(!!m_Features&FRAMEBUFFER_FEATURE_CUBED_BUFFER));
 	g_GPU.allocate_vram(m_AttachmentMemory[depth_channel],attachment_images[depth_channel]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[depth_channel],m_AttachmentMemory[depth_channel],0);
 	_generate_framebuffer_image_view(&components[depth_channel],attachment_images[depth_channel],
@@ -450,7 +453,7 @@ void Cubebuffer::memory_readback()
 		__Region.bufferImageHeight = 0;
 		__Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		__Region.imageSubresource.mipLevel = 0;
-		__Region.imageSubresource.baseArrayLayer = 0;
+		__Region.imageSubresource.baseArrayLayer = i;
 		__Region.imageSubresource.layerCount = 1;
 		__Region.imageOffset = { 0,0,0 };
 		__Region.imageExtent = { m_Width,m_Height,1 };
