@@ -118,7 +118,7 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 
 	// irradiance map processing
 	{
-		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_SRGB },  // FIXME !what format is this really?
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },  // FIXME !what format is this really?
 		.depth = true
 	},
 

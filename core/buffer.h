@@ -36,10 +36,12 @@ public:
 	void vanish();
 
 	// usage
-	void record();
-	static void stop();
+	void record(u32 i=0);
+	static void stop(u32 i=0);
 	void bind_colour_component(u8 channel,u8 i);
 	void bind_depth_component(u8 channel);
+	// TODO implement samplerCube image view handler generation from vkimage and allow only in case
+	//		cubed buffer feature was enabled at setup call
 
 private:
 	void _create_render_pass(RenderPass* rp);
@@ -55,15 +57,18 @@ private:
 	// component attributes
 	vector<VkDeviceMemory> m_AttachmentMemory;
 	vector<VkClearValue> m_ClearValues;
-	VkFramebuffer m_Framebuffer;
+	vector<VkFramebuffer> m_Framebuffers;
 	FrameDimensions* pm_FrameDimension;
 	VkRenderPassBeginInfo m_RPBeginInfo = {  };
 	FramebufferFeatures m_Features;
 	u8 m_ComponentCount = 0;
+	u32 m_LayerCount = 1;
 	bool m_ResultBuffer = false;
 #else
 	u32 m_Buffer;
 #endif
+
+	DEBUG_NAME_DEF();
 };
 
 
@@ -86,7 +91,7 @@ public:
 private:
 	u32 m_Width,m_Height;
 	size_t m_MemSize;
-	Framebuffer m_Buffers[6];
+	Framebuffer m_Buffer;
 	VkBuffer m_StagingBuffer;
 	VkDeviceMemory m_StagingMemory;
 	const u8 CAPTURE_CHANNELS = 4;

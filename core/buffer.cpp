@@ -15,14 +15,17 @@
 void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(string,gdname),
 						FramebufferFeatures feat,s16 result_buffer)
 {
+	DBG_NAME(*this,gdname);
 	m_Features = feat;
 	m_ComponentCount = rp->formats.size()+rp->depth;
 	m_ResultBuffer = result_buffer>-1;
+	m_LayerCount = 1+5*!!(feat&FRAMEBUFFER_FEATURE_CUBED_BUFFER);
 
 	// allocation for framebuffer local components
-	components.resize(m_ComponentCount);
+	components.resize(m_ComponentCount*m_LayerCount);
 	attachment_images.resize(m_ComponentCount);
 	m_AttachmentMemory.resize(m_ComponentCount);
+	m_Framebuffers.resize(m_LayerCount);
 
 	// setup render pass components for buffer result channels & store attributes
 #ifdef VKBUILD
@@ -30,40 +33,27 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 	pm_FrameDimension = &g_Frame.fdims[res];
 	GPU_NAME(rp->render_pass,gdname+" Render Pass");
 
-	// component definitions & combination into final framebuffer
+	// component definitions
 	for (u8 i=0;i<rp->formats.size();i++)
-	{
 		_define_colour_component(i,g_GPU.formats[rp->formats[i]],result_buffer);
-		if (result_buffer>-1) continue;
-		GPU_NAME(attachment_images[i],gdname+" Attachment Image "+std::to_string(i));
-		GPU_NAME(components[i],gdname+" Attachment Image View "+std::to_string(i));
-		GPU_NAME(m_AttachmentMemory[i],gdname+" Attachment Memory "+std::to_string(i));
-	}
-
-	// depth component if applicable
-	if (rp->depth)
-	{
-		_define_depth_component(rp->formats.size());
-		if (result_buffer==-1)
-		{
-			GPU_NAME(attachment_images[rp->formats.size()],gdname+" Depth image");
-			GPU_NAME(components[rp->formats.size()],gdname+" Depth Image View");
-			GPU_NAME(m_AttachmentMemory[rp->formats.size()],gdname+" Depth Memory");
-		}
-	}
+	if (rp->depth) _define_depth_component(rp->formats.size());
 
 	// create framebuffer
-	VkFramebufferCreateInfo __FramebufferInfo = {  };
-	__FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-	__FramebufferInfo.renderPass = rp->render_pass;
-	__FramebufferInfo.attachmentCount = components.size();
-	__FramebufferInfo.width = pm_FrameDimension->extent.width;
-	__FramebufferInfo.height = pm_FrameDimension->extent.height;
-	__FramebufferInfo.layers = 1;
-	__FramebufferInfo.pAttachments = &components[0];
-	VkResult __Result = vkCreateFramebuffer(g_GPU.gpu,&__FramebufferInfo,nullptr,&m_Framebuffer);
-	COMM_ERR_COND(__Result!=VK_SUCCESS,"could not create framebuffer");
-	GPU_NAME(m_Framebuffer,gdname+" Framebuffer");
+	for (u32 i=0;i<m_LayerCount;i++)
+	{
+		VkFramebufferCreateInfo __FramebufferInfo = {  };
+		__FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+		__FramebufferInfo.renderPass = rp->render_pass;
+		__FramebufferInfo.width = pm_FrameDimension->extent.width;
+		__FramebufferInfo.height = pm_FrameDimension->extent.height;
+		__FramebufferInfo.layers = 1;
+		__FramebufferInfo.attachmentCount = m_ComponentCount;
+		__FramebufferInfo.pAttachments = &components[i*m_ComponentCount];
+		VkResult __Result = vkCreateFramebuffer(g_GPU.gpu,&__FramebufferInfo,nullptr,&m_Framebuffers[i]);
+		COMM_ERR_COND(__Result!=VK_SUCCESS,"could not create framebuffer");
+		GPU_NAME(m_Framebuffers[i],gdname+" Framebuffer ("
+				 +std::to_string(i)+'/'+std::to_string(m_LayerCount)+')');
+	}
 
 	// populate clear values
 	m_ClearValues = vector<VkClearValue>(components.size(),g_Frame.clear_colour[CLEAR_COLOUR_FRAME]);
@@ -72,7 +62,6 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 	// setup draw info
 	m_RPBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	m_RPBeginInfo.renderPass = rp->render_pass;
-	m_RPBeginInfo.framebuffer = m_Framebuffer;
 	m_RPBeginInfo.renderArea.offset = { 0,0 };
 	m_RPBeginInfo.renderArea.extent = pm_FrameDimension->extent;
 	m_RPBeginInfo.clearValueCount = components.size();
@@ -116,7 +105,7 @@ void Framebuffer::vanish()
 	// free component handle
 	for (u8 i=0;i<components.size();i++)
 	{
-		g_GPU.free(components[i]);
+		for (u32 j=0;j<m_LayerCount;j++) g_GPU.free(components[j*m_ComponentCount+i]);
 		g_GPU.free(m_AttachmentMemory[i]);
 
 		// free component memory should it have been allocated by the framebuffer. only continue free
@@ -126,18 +115,19 @@ void Framebuffer::vanish()
 	}
 
 	// kill framebuffer
-	g_GPU.free(m_Framebuffer);
+	for (u32 i=0;i<m_LayerCount;i++) g_GPU.free(m_Framebuffers[i]);
 #endif
 }
 
 /**
  *	clear buffer and start recording process
  */
-void Framebuffer::record()
+void Framebuffer::record(u32 i)
 {
 #ifdef VKBUILD
-	vkCmdBeginRenderPass(g_GPU.acquire_graphical_command_buffer()->buffer,
-						 &m_RPBeginInfo,VK_SUBPASS_CONTENTS_INLINE);
+	m_RPBeginInfo.framebuffer = m_Framebuffers[i];
+	vkCmdBeginRenderPass(g_GPU.acquire_graphical_command_buffer()->buffer,&m_RPBeginInfo,
+						 VK_SUBPASS_CONTENTS_INLINE);
 	Frame::set_viewport(pm_FrameDimension);
 #else
 	glBindFramebuffer(GL_FRAMEBUFFER,m_Buffer);
@@ -148,7 +138,7 @@ void Framebuffer::record()
 /**
  *	stop writing to the framebuffer
  */
-void Framebuffer::stop()
+void Framebuffer::stop(u32 i)
 {
 #ifdef VKBUILD
 	vkCmdEndRenderPass(g_GPU.acquire_graphical_command_buffer()->buffer);
@@ -300,27 +290,30 @@ inline void _generate_framebuffer_image(VkImage* img,FrameDimensions* dim,VkForm
  *	\param format: colourspace format
  *	\param aspect: included image aspects
  */
-inline void _generate_framebuffer_image_view(VkImageView* imgview,VkImage img,
-											 VkFormat format,VkImageAspectFlags aspect)
+inline void _generate_framebuffer_image_view(VkImageView* imgview,VkImage img,VkFormat format,
+											 VkImageAspectFlags aspect,u8 cmp,u32 layers)
 {
-	VkImageViewCreateInfo __ImageViewInfo = {  };
-	__ImageViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	__ImageViewInfo.image = img;
-	__ImageViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-	__ImageViewInfo.format = format;
-	__ImageViewInfo.subresourceRange.aspectMask = aspect;
-	__ImageViewInfo.subresourceRange.baseMipLevel = 0;
-	__ImageViewInfo.subresourceRange.levelCount = 1;
-	__ImageViewInfo.subresourceRange.baseArrayLayer = 0;
-	__ImageViewInfo.subresourceRange.layerCount = 1;
-	__ImageViewInfo.components = {
-		.r = VK_COMPONENT_SWIZZLE_IDENTITY,
-		.g = VK_COMPONENT_SWIZZLE_IDENTITY,
-		.b = VK_COMPONENT_SWIZZLE_IDENTITY,
-		.a = VK_COMPONENT_SWIZZLE_IDENTITY,
-	};
-	VkResult __Result = vkCreateImageView(g_GPU.gpu,&__ImageViewInfo,nullptr,imgview);
-	COMM_ERR_COND(__Result!=VK_SUCCESS,"framebuffer component image view creation failed");
+	for (u32 i=0;i<layers;i++)
+	{
+		VkImageViewCreateInfo __ImageViewInfo = {  };
+		__ImageViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		__ImageViewInfo.image = img;
+		__ImageViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		__ImageViewInfo.format = format;
+		__ImageViewInfo.subresourceRange.aspectMask = aspect;
+		__ImageViewInfo.subresourceRange.baseMipLevel = 0;
+		__ImageViewInfo.subresourceRange.levelCount = 1;
+		__ImageViewInfo.subresourceRange.baseArrayLayer = i;
+		__ImageViewInfo.subresourceRange.layerCount = 1;
+		__ImageViewInfo.components = {
+			.r = VK_COMPONENT_SWIZZLE_IDENTITY,
+			.g = VK_COMPONENT_SWIZZLE_IDENTITY,
+			.b = VK_COMPONENT_SWIZZLE_IDENTITY,
+			.a = VK_COMPONENT_SWIZZLE_IDENTITY,
+		};
+		VkResult __Result = vkCreateImageView(g_GPU.gpu,&__ImageViewInfo,nullptr,&imgview[i*cmp]);
+		COMM_ERR_COND(__Result!=VK_SUCCESS,"framebuffer component image view creation failed");
+	}
 }
 
 /**
@@ -334,6 +327,7 @@ inline void Framebuffer::_define_colour_component(u8 i,VkFormat format,s16 rb)
 	// handle case, when framebuffer result is final presentation frame
 	if (m_ResultBuffer)
 	{
+		COMM_ERR_COND(m_LayerCount>1,"multilayered buffer not allowed for result target");
 		COMM_ERR_COND(rb<0,"result attachment defined but no buffer id given");
 		attachment_images[i] = g_Frame.result_images[rb];
 		components[i] = g_Frame.result_image_views[rb];
@@ -344,12 +338,17 @@ inline void Framebuffer::_define_colour_component(u8 i,VkFormat format,s16 rb)
 	_generate_framebuffer_image(
 			&attachment_images[i],pm_FrameDimension,format,
 			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT
-			|VK_IMAGE_USAGE_TRANSFER_SRC_BIT*(!!(m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK)),
-			1+5*(!!m_Features&FRAMEBUFFER_FEATURE_CUBED_BUFFER)
-		);
+			|VK_IMAGE_USAGE_TRANSFER_SRC_BIT*(!!(m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK)),m_LayerCount);
 	g_GPU.allocate_vram(m_AttachmentMemory[i],attachment_images[i]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[i],m_AttachmentMemory[i],0);
-	_generate_framebuffer_image_view(&components[i],attachment_images[i],format,VK_IMAGE_ASPECT_COLOR_BIT);
+	_generate_framebuffer_image_view(&components[i],attachment_images[i],format,VK_IMAGE_ASPECT_COLOR_BIT,
+									 m_ComponentCount,m_LayerCount);
+
+	// debug naming
+	GPU_NAME(attachment_images[i],DEBUG_NAME+" Attachment Image "+std::to_string(i));
+	GPU_NAME(components[i],DEBUG_NAME+" Attachment Image View "+std::to_string(i));
+	GPU_NAME(m_AttachmentMemory[i],DEBUG_NAME+" Attachment Memory "+std::to_string(i));
+	// TODO name all image views, its now not longer a 1:1 relationship
 
 #else
 	glBindTexture(GL_TEXTURE_2D,components[i]);
@@ -368,14 +367,21 @@ inline void Framebuffer::_define_colour_component(u8 i,VkFormat format,s16 rb)
 inline void Framebuffer::_define_depth_component(u8 depth_channel)
 {
 #ifdef VKBUILD
+	// depth component setup
 	_generate_framebuffer_image(
 			&attachment_images[depth_channel],pm_FrameDimension,g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],
-			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
-			1+5*(!!m_Features&FRAMEBUFFER_FEATURE_CUBED_BUFFER));
+			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,m_LayerCount);
 	g_GPU.allocate_vram(m_AttachmentMemory[depth_channel],attachment_images[depth_channel]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[depth_channel],m_AttachmentMemory[depth_channel],0);
 	_generate_framebuffer_image_view(&components[depth_channel],attachment_images[depth_channel],
-									 g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],VK_IMAGE_ASPECT_DEPTH_BIT);
+									 g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],VK_IMAGE_ASPECT_DEPTH_BIT,
+									 m_ComponentCount,m_LayerCount);
+
+	// debug naming
+	GPU_NAME(attachment_images[depth_channel],DEBUG_NAME+" Depth Image");
+	GPU_NAME(components[depth_channel],DEBUG_NAME+" Depth Image View");
+	GPU_NAME(m_AttachmentMemory[depth_channel],DEBUG_NAME+" Depth Memory");
+
 #else
 	glGenTextures(1,&m_DepthComponent);
 	glBindTexture(GL_TEXTURE_2D,m_DepthComponent);
@@ -399,11 +405,8 @@ void Cubebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(s
 	FrameDimensions* m_FrameDimensions = &g_Frame.fdims[res];
 	m_Width = m_FrameDimensions->extent.width;
 	m_Height = m_FrameDimensions->extent.height;
-	for (u8 i=0;i<6;i++)
-	{
-		m_Buffers[i].setup(res,rp DEBUG_PARAMETER(gdname+" Cubeface "+std::to_string(i)),
-						   (FramebufferFeatures)(feat|(FRAMEBUFFER_FEATURE_SKIP_RPGEN*(i>0))));
-	}
+	m_Buffer.setup(res,rp DEBUG_PARAMETER(gdname+" Cubefaces"),
+				   (FramebufferFeatures)(feat|FRAMEBUFFER_FEATURE_CUBED_BUFFER));
 }
 
 /**
@@ -411,8 +414,7 @@ void Cubebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(s
  */
 void Cubebuffer::vanish()
 {
-	for (u8 i=0;i<6;i++)
-		m_Buffers[i].vanish();
+	m_Buffer.vanish();
 }
 
 /**
@@ -420,7 +422,7 @@ void Cubebuffer::vanish()
  */
 void Cubebuffer::record(u8 i)
 {
-	m_Buffers[i].record();
+	m_Buffer.record(i);
 }
 
 /**
@@ -428,8 +430,9 @@ void Cubebuffer::record(u8 i)
  */
 void Cubebuffer::stop(u8 i)
 {
-	m_Buffers[i].stop();
+	m_Buffer.stop(i);
 }
+// TODO when i'm done, i probably dont need the cubebuffer abstraction anymore
 
 /**
  *	TODO
@@ -437,6 +440,7 @@ void Cubebuffer::stop(u8 i)
 void Cubebuffer::memory_readback()
 {
 	// setup staging buffer
+	/*
 	m_MemSize = m_Width*m_Height*CAPTURE_CHANNELS;
 	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,
 						  m_MemSize*CUBEMAP_COMPONENT_CHANNEL_COUNT,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -462,6 +466,7 @@ void Cubebuffer::memory_readback()
 				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,m_StagingBuffer,1,&__Region
 			);
 	}
+	*/
 }
 
 /**
@@ -470,6 +475,7 @@ void Cubebuffer::memory_readback()
 void Cubebuffer::write_capture(const char* path)
 {
 	// iterate cube capture faces
+	/*
 	std::filesystem::path __OutDir(path);
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
 	{
@@ -494,4 +500,5 @@ void Cubebuffer::write_capture(const char* path)
 	// cleanup
 	g_GPU.free(m_StagingBuffer);
 	g_GPU.free(m_StagingMemory);
+	*/
 }
