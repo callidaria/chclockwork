@@ -103,7 +103,7 @@ void Framebuffer::vanish()
 {
 #ifdef VKBUILD
 	// free component handle
-	for (u8 i=0;i<components.size();i++)
+	for (u8 i=0;i<m_ComponentCount;i++)
 	{
 		for (u32 j=0;j<m_LayerCount;j++) g_GPU.free(components[j*m_ComponentCount+i]);
 		g_GPU.free(m_AttachmentMemory[i]);
