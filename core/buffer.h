@@ -37,15 +37,21 @@ public:
 
 	// usage
 	void record(u32 i=0);
-	static void stop(u32 i=0);
+	static void stop();
+#ifndef VKBUILD
 	void bind_colour_component(u8 channel,u8 i);
 	void bind_depth_component(u8 channel);
-	// TODO implement samplerCube image view handler generation from vkimage and allow only in case
-	//		cubed buffer feature was enabled at setup call
+#endif
+
+	// utils
+#ifdef VKBUILD
+	VkImageView generate_cubemap_handle(u32 layer=0);
+#endif
+	void memory_readback_export(const char* path,u8 c=0);
 
 private:
 	void _create_render_pass(RenderPass* rp);
-	void _define_colour_component(u8 i,VkFormat format,s16 rb);
+	void _define_colour_component(u8 i,s16 rb);
 	void _define_depth_component(u8 depth_channel);
 
 public:
@@ -58,6 +64,7 @@ private:
 	vector<VkDeviceMemory> m_AttachmentMemory;
 	vector<VkClearValue> m_ClearValues;
 	vector<VkFramebuffer> m_Framebuffers;
+	vector<GPUBufferFormat> m_Formats;
 	FrameDimensions* pm_FrameDimension;
 	VkRenderPassBeginInfo m_RPBeginInfo = {  };
 	FramebufferFeatures m_Features;
@@ -69,32 +76,6 @@ private:
 #endif
 
 	DEBUG_NAME_DEF();
-};
-
-
-// this will utilize multiple framebuffers to project a scene to a surrounding cube
-class Cubebuffer
-{
-public:
-	// creation
-	Cubebuffer() {  }
-	void setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEFAULT_DEF(string,gdname,"Some Cubebuffer"),
-			   FramebufferFeatures feat=FRAMEBUFFER_FEATURE_STANDARD);
-	void vanish();
-
-	// function
-	void record(u8 i);
-	void stop(u8 i);
-	void memory_readback();
-	void write_capture(const char* path);
-
-private:
-	u32 m_Width,m_Height;
-	size_t m_MemSize;
-	Framebuffer m_Buffer;
-	VkBuffer m_StagingBuffer;
-	VkDeviceMemory m_StagingMemory;
-	const u8 CAPTURE_CHANNELS = 4;
 };
 
 

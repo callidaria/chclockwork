@@ -1156,8 +1156,12 @@ Renderer::Renderer()
 	m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].setup(
 			TARGET_RESOLUTION_SHADOWPROJ,&RENDER_STAGES[RENDER_STAGE_SHADOW_PROJECTION]
 			DEBUG_PARAMETER("Shadow Projection"));
-	m_IrradianceMap.setup(TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_PROCESSING]
-						  DEBUG_PARAMETER("Irradiance Processing"),FRAMEBUFFER_FEATURE_BUFFER_READBACK);
+	m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].setup(
+			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_FORWARD_CAPTURE]
+			DEBUG_PARAMETER("Forward Capture"),FRAMEBUFFER_FEATURE_CUBED_BUFFER);
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].setup(
+			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_PROCESSING]
+			DEBUG_PARAMETER("Irradiance Processing"),FRAMEBUFFER_FEATURE_BUFFER_READBACK);
 	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture later
 
 	// setup default pipelines
@@ -1175,23 +1179,19 @@ Renderer::Renderer()
 	// pipelines, setup for deferred scene processing
 	m_GeometryPassPipeline = register_pipeline(
 			"GPass","./shader/vulkan/bin/gpass.vert","./shader/vulkan/bin/gpass.frag",
-			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT
-		);
+			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT);
 	m_ShadowPassPipeline = register_pipeline(
 			"ShadowPass","./shader/vulkan/bin/shadow.vert","./shader/vulkan/bin/shadow.frag",
-			TARGET_RESOLUTION_SHADOWPROJ,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED
-		);
-
+			TARGET_RESOLUTION_SHADOWPROJ,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
+ 
 	// setup development preprocessing pipelines
 #ifdef DEBUG
 	m_IBLDiffusePipeline = register_pipeline(
 			"IBLDiff","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/ibldiff.frag",
-			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_DEFAULT
-		);
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_DEFAULT);
 	m_IBLSpecularPipeline = register_pipeline(
 			"IBLSpec","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/iblspec.frag",
-			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_DEFAULT
-		);
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_DEFAULT);
 #endif
 
 	// upload 2D coordinate system
@@ -1359,7 +1359,6 @@ void Renderer::vanish()
 	for (GeometryBatch* p_Batch : m_DeferredGeometryBatches) p_Batch->vanish();
 
 	// clean framebuffers
-	m_IrradianceMap.vanish();
 	for (Framebuffer& p_ResultBuffer : m_ResultBuffers) p_ResultBuffer.vanish();
 	for (u8 i=0;i<RENDER_STAGE_DYNAMICFB_LIMIT;i++) m_Framebuffers[i].vanish();
 	for (u8 i=0;i<RENDER_STAGE_COUNT;i++) g_GPU.free(RENDER_STAGES[i].render_pass);
@@ -1857,12 +1856,12 @@ void Renderer::capture_irradiance_map(vec3 position)
 		m_UBufferMem.otrafo.view = __Camera.view[i];
 		_update_uniforms();
 
-		// calculate diffuse result
+		// capture forward geometry
 		// TODO synchronize readyness of the first capture with the processing of the second just like in
 		//		Renderer::update(), this should not require a second set of update & swap
-		m_IrradianceMap.record(i);
+		m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].record(i);
 		_update_geometry(m_GeometryBatches,m_ParticleBatches);
-		m_IrradianceMap.stop(i);
+		m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].stop();
 
 		// finish face projection process
 		g_Frame.update();
@@ -1873,15 +1872,7 @@ void Renderer::capture_irradiance_map(vec3 position)
 	// TODO calculate specular result
 
 	// exfiltrate buffer image
-	m_IrradianceMap.memory_readback();
-
-	// force immediate execution
-	g_Frame.update();
-	g_GPU.expect_idle();
-	g_Frame.clear();
-
-	// write buffer image
-	m_IrradianceMap.write_capture("./res/ibl/bake/russia/");
+	//m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].memory_readback_export("./res/ibl/bake/russia/");
 
 	COMM_CNF();
 }

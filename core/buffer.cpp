@@ -26,6 +26,8 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 	attachment_images.resize(m_ComponentCount);
 	m_AttachmentMemory.resize(m_ComponentCount);
 	m_Framebuffers.resize(m_LayerCount);
+	m_Formats = rp->formats;
+	// TODO join those with appropriate cardinality (formats includedd)
 
 	// setup render pass components for buffer result channels & store attributes
 #ifdef VKBUILD
@@ -34,8 +36,7 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 	GPU_NAME(rp->render_pass,gdname+" Render Pass");
 
 	// component definitions
-	for (u8 i=0;i<rp->formats.size();i++)
-		_define_colour_component(i,g_GPU.formats[rp->formats[i]],result_buffer);
+	for (u8 i=0;i<rp->formats.size();i++) _define_colour_component(i,result_buffer);
 	if (rp->depth) _define_depth_component(rp->formats.size());
 
 	// create framebuffer
@@ -125,6 +126,7 @@ void Framebuffer::vanish()
 void Framebuffer::record(u32 i)
 {
 #ifdef VKBUILD
+	COMM_ERR_COND(i>=m_LayerCount,"framebuffer recording was requested for a layer, that is out of range");
 	m_RPBeginInfo.framebuffer = m_Framebuffers[i];
 	vkCmdBeginRenderPass(g_GPU.acquire_graphical_command_buffer()->buffer,&m_RPBeginInfo,
 						 VK_SUBPASS_CONTENTS_INLINE);
@@ -138,7 +140,7 @@ void Framebuffer::record(u32 i)
 /**
  *	stop writing to the framebuffer
  */
-void Framebuffer::stop(u32 i)
+void Framebuffer::stop()
 {
 #ifdef VKBUILD
 	vkCmdEndRenderPass(g_GPU.acquire_graphical_command_buffer()->buffer);
@@ -169,6 +171,111 @@ void Framebuffer::bind_depth_component(u8 channel)
 	glBindTexture(GL_TEXTURE_2D,components[m_DepthChannel]);
 }
 #endif
+
+/**
+ *	TODO
+ *	NOTE should only be used if feature FRAMEBUFFER_FEATURE_CUBED_BUFFER was passed at creation
+ *	NOTE received image view handle has to be freed manually before EOP
+ */
+#ifdef VKBUILD
+VkImageView Framebuffer::generate_cubemap_handle(u32 layer)
+{
+	COMM_ERR_COND(m_LayerCount<2,"it is inadvisable to create a cubemap handle over a single-layer target");
+	VkImageView __Out;
+
+	// create cubemap handle
+	VkImageViewCreateInfo __CubemapViewInfo = {  };
+	__CubemapViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	__CubemapViewInfo.image = attachment_images[layer];
+	__CubemapViewInfo.viewType = VK_IMAGE_VIEW_TYPE_CUBE;
+	__CubemapViewInfo.format = g_GPU.formats[m_Formats[layer]];
+	__CubemapViewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	__CubemapViewInfo.subresourceRange.baseMipLevel = 0;
+	__CubemapViewInfo.subresourceRange.levelCount = 1;
+	__CubemapViewInfo.subresourceRange.baseArrayLayer = 0;
+	__CubemapViewInfo.subresourceRange.layerCount = m_LayerCount;
+	__CubemapViewInfo.components = {
+		.r = VK_COMPONENT_SWIZZLE_IDENTITY,
+		.g = VK_COMPONENT_SWIZZLE_IDENTITY,
+		.b = VK_COMPONENT_SWIZZLE_IDENTITY,
+		.a = VK_COMPONENT_SWIZZLE_IDENTITY,
+	};
+	vkCreateImageView(g_GPU.gpu,&__CubemapViewInfo,nullptr,&__Out);
+	return __Out;
+}
+#endif
+
+/**
+ *	TODO
+ */
+constexpr u8 CAPTURE_CHANNELS = 4;
+void Framebuffer::memory_readback_export(const char* path,u8 c)
+{
+	u32 __Width = pm_FrameDimension->extent.width;
+	u32 __Height = pm_FrameDimension->extent.height;
+	size_t __MemSize = __Width*__Height*CAPTURE_CHANNELS;
+
+	// create staging buffer to receive readback info on host
+	VkBuffer __StagingBuffer;
+	VkDeviceMemory __StagingMemory;
+	g_GPU.generate_buffer(
+			__StagingBuffer,__StagingMemory,__MemSize*m_LayerCount,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+	GPU_NAME(__StagingBuffer,"Memory Readback Staging Buffer");
+	GPU_NAME(__StagingMemory,"Memory Readback Staging Memory");
+
+	// copy all layer information into the staging buffer
+	for (u32 i=0;i<m_LayerCount;i++)
+	{
+		VkBufferImageCopy __Region = {  };
+		__Region.bufferOffset = __MemSize*i;
+		__Region.bufferRowLength = 0;
+		__Region.bufferImageHeight = 0;
+		__Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		__Region.imageSubresource.mipLevel = 0;
+		__Region.imageSubresource.baseArrayLayer = i;
+		__Region.imageSubresource.layerCount = 1;
+		__Region.imageOffset = { 0,0,0 };
+		__Region.imageExtent = { __Width,__Height,1 };
+		vkCmdCopyImageToBuffer(
+				g_GPU.acquire_graphical_command_buffer()->buffer,attachment_images[c],
+				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,__StagingBuffer,1,&__Region);
+	}
+
+	// submit & wait for transfer execution
+	g_Frame.update();
+	g_GPU.expect_idle();
+	g_Frame.clear();
+
+	// iterate cube capture faces
+	std::filesystem::path __OutDir(path);
+	for (u32 i=0;i<m_LayerCount;i++)
+	{
+		// acquire data location
+		u8* p_Data;
+		vkMapMemory(g_GPU.gpu,__StagingMemory,i*__MemSize,__MemSize,0,(void**)&p_Data);
+
+		// convert gpu result brga colour format to rgba for texture file output
+		for (size_t j=0;j<__MemSize;j+=CAPTURE_CHANNELS)
+		{
+			u8 __B = p_Data[j];
+			p_Data[j] = p_Data[j+2];
+			p_Data[j+2] = __B;
+		}
+
+		// write & move on
+		stbi_write_jpg((__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),__Width,__Height,
+					   CAPTURE_CHANNELS,(void*)p_Data,100);
+		vkUnmapMemory(g_GPU.gpu,__StagingMemory);
+		// FIXME will not work for layerCount > 6
+		// TODO also implement for png rather, but this is used to make it compatible with test out, which
+		//		should be fixed for the same reason. the fish rots from the tail this time!
+	}
+
+	// cleanup
+	g_GPU.free(__StagingBuffer);
+	g_GPU.free(__StagingMemory);
+}
 
 /**
  *	intialize render pass
@@ -321,7 +428,7 @@ inline void _generate_framebuffer_image_view(VkImageView* imgview,VkImage img,Vk
  *	\param i: frambuffer component index, should be i<n for n prealloc by pipeline (unlikely to break)
  *	\param rb: passed down result buffer index, -1 if no result buffer linked at setup
  */
-inline void Framebuffer::_define_colour_component(u8 i,VkFormat format,s16 rb)
+inline void Framebuffer::_define_colour_component(u8 i,s16 rb)
 {
 #ifdef VKBUILD
 	// handle case, when framebuffer result is final presentation frame
@@ -335,13 +442,14 @@ inline void Framebuffer::_define_colour_component(u8 i,VkFormat format,s16 rb)
 	}
 
 	// allocate image, view & vram
+	VkFormat __Format = g_GPU.formats[m_Formats[i]];
 	_generate_framebuffer_image(
-			&attachment_images[i],pm_FrameDimension,format,
+			&attachment_images[i],pm_FrameDimension,__Format,
 			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT
 			|VK_IMAGE_USAGE_TRANSFER_SRC_BIT*(!!(m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK)),m_LayerCount);
 	g_GPU.allocate_vram(m_AttachmentMemory[i],attachment_images[i]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[i],m_AttachmentMemory[i],0);
-	_generate_framebuffer_image_view(&components[i],attachment_images[i],format,VK_IMAGE_ASPECT_COLOR_BIT,
+	_generate_framebuffer_image_view(&components[i],attachment_images[i],__Format,VK_IMAGE_ASPECT_COLOR_BIT,
 									 m_ComponentCount,m_LayerCount);
 
 	// debug naming
@@ -390,115 +498,4 @@ inline void Framebuffer::_define_depth_component(u8 depth_channel)
 	Texture::set_texture_parameter_nearest_unfiltered();
 	glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,m_DepthComponent,0);
 #endif
-}
-
-
-// ----------------------------------------------------------------------------------------------------
-// Cubebuffer Surroundings Capture
-
-/**
- *	TODO
- */
-void Cubebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(string,gdname),
-					   FramebufferFeatures feat)
-{
-	FrameDimensions* m_FrameDimensions = &g_Frame.fdims[res];
-	m_Width = m_FrameDimensions->extent.width;
-	m_Height = m_FrameDimensions->extent.height;
-	m_Buffer.setup(res,rp DEBUG_PARAMETER(gdname+" Cubefaces"),
-				   (FramebufferFeatures)(feat|FRAMEBUFFER_FEATURE_CUBED_BUFFER));
-}
-
-/**
- *	TODO
- */
-void Cubebuffer::vanish()
-{
-	m_Buffer.vanish();
-}
-
-/**
- *	TODO
- */
-void Cubebuffer::record(u8 i)
-{
-	m_Buffer.record(i);
-}
-
-/**
- *	TODO
- */
-void Cubebuffer::stop(u8 i)
-{
-	m_Buffer.stop(i);
-}
-// TODO when i'm done, i probably dont need the cubebuffer abstraction anymore
-
-/**
- *	TODO
- */
-void Cubebuffer::memory_readback()
-{
-	// setup staging buffer
-	/*
-	m_MemSize = m_Width*m_Height*CAPTURE_CHANNELS;
-	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,
-						  m_MemSize*CUBEMAP_COMPONENT_CHANNEL_COUNT,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-	GPU_NAME(m_StagingBuffer,"Cubemap Capture Staging Buffer");
-	GPU_NAME(m_StagingMemory,"Cubemap Capture Staging Memory");
-
-	// write faces
-	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
-	{
-		VkBufferImageCopy __Region = {  };
-		__Region.bufferOffset = m_MemSize*i;
-		__Region.bufferRowLength = 0;
-		__Region.bufferImageHeight = 0;
-		__Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		__Region.imageSubresource.mipLevel = 0;
-		__Region.imageSubresource.baseArrayLayer = i;
-		__Region.imageSubresource.layerCount = 1;
-		__Region.imageOffset = { 0,0,0 };
-		__Region.imageExtent = { m_Width,m_Height,1 };
-		vkCmdCopyImageToBuffer(
-				g_GPU.acquire_graphical_command_buffer()->buffer,m_Buffers[i].attachment_images[0],
-				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,m_StagingBuffer,1,&__Region
-			);
-	}
-	*/
-}
-
-/**
- *	TODO
- */
-void Cubebuffer::write_capture(const char* path)
-{
-	// iterate cube capture faces
-	/*
-	std::filesystem::path __OutDir(path);
-	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
-	{
-		// acquire data location
-		u8* p_Data;
-		vkMapMemory(g_GPU.gpu,m_StagingMemory,i*m_MemSize,m_MemSize,0,(void**)&p_Data);
-
-		// convert gpu result bgra colour format into rgba for texture write
-		for (size_t j=0;j<m_MemSize;j+=CAPTURE_CHANNELS)
-		{
-			u8 __B = p_Data[j];
-			p_Data[j] = p_Data[j+2];
-			p_Data[j+2] = __B;
-		}
-
-		// write & move on
-		stbi_write_jpg((__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),
-					   m_Width,m_Height,CAPTURE_CHANNELS,(void*)p_Data,100);
-		vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
-	}
-
-	// cleanup
-	g_GPU.free(m_StagingBuffer);
-	g_GPU.free(m_StagingMemory);
-	*/
 }

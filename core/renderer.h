@@ -78,11 +78,11 @@ enum RenderStage
 	RENDER_STAGE_SHADOW_PROJECTION,
 	RENDER_STAGE_FORWARD_DRAW,
 	RENDER_STAGE_GEOMETRY_PASS,
+	RENDER_STAGE_FORWARD_CAPTURE,
+	RENDER_STAGE_IRRADIANCE_PROCESSING,
 
-	RENDER_STAGE_DYNAMICFB_LIMIT,
-
-	RENDER_STAGE_IRRADIANCE_PROCESSING = RENDER_STAGE_DYNAMICFB_LIMIT,
-	RENDER_STAGE_RESULT_ASSEMBLY,  // result assembly needs to be last stage in enumeration
+	RENDER_STAGE_DYNAMICFB_LIMIT,  // this signals end of framebuffer autoallocation
+	RENDER_STAGE_RESULT_ASSEMBLY = RENDER_STAGE_DYNAMICFB_LIMIT,
 	RENDER_STAGE_COUNT
 };
 
@@ -113,6 +113,12 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 			GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,
 			GPU_BUFFER_FORMAT_RGBA
 		},
+		.depth = true
+	},
+
+	// forward capture
+	{
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },  // FIXME ??is this float?? confused!
 		.depth = true
 	},
 
@@ -592,8 +598,6 @@ private:
 	// targets
 	vector<Framebuffer> m_ResultBuffers;
 	Framebuffer m_Framebuffers[RENDER_STAGE_DYNAMICFB_LIMIT];
-	Cubebuffer m_IrradianceMap;
-	// TODO not here, temporary render pass definitions, maybe even combined definition with target?
 
 	// textures
 	GPUPixelBuffer m_GPUSpriteTextures;
