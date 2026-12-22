@@ -3,6 +3,13 @@
 
 // ----------------------------------------------------------------------------------------------------
 // Rendertarget Colour Buffers
+//
+// The storage layout of Rendertargets is described by the following:
+// There is a single Image & Memory representation, but also a Framebuffer & ImageView for each image layer.
+// When there are multiple layers present, first all components of a single layer are next to each other
+// in memory. Should multiple layers exist, those components will repeat throughout the ImageView allocation.
+// When a depth component is requested, all framebuffers will share this depth buffer. This single ImageView
+// representation is located at the very last ImageView handle in component vector.
 
 /**
  *	setup output framebuffer and allocate to satisfy given shader pipeline
@@ -17,17 +24,18 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 {
 	DBG_NAME(*this,gdname);
 	m_Features = feat;
-	m_ComponentCount = rp->formats.size()+rp->depth;
+	m_ImageCount = rp->formats.size();
+	m_ComponentCount = m_ImageCount+rp->depth;
 	m_ResultBuffer = result_buffer>-1;
 	m_LayerCount = 1+5*!!(feat&FRAMEBUFFER_FEATURE_CUBED_BUFFER);
 
 	// allocation for framebuffer local components
-	components.resize(m_ComponentCount*m_LayerCount);
+	components.resize(rp->formats.size()*m_LayerCount+rp->depth);
 	attachment_images.resize(m_ComponentCount);
 	m_AttachmentMemory.resize(m_ComponentCount);
 	m_Framebuffers.resize(m_LayerCount);
 	m_Formats = rp->formats;
-	// TODO join those with appropriate cardinality (formats includedd)
+	// TODO join those with appropriate cardinality (formats included)
 
 	// setup render pass components for buffer result channels & store attributes
 #ifdef VKBUILD
@@ -37,11 +45,18 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 
 	// component definitions
 	for (u8 i=0;i<rp->formats.size();i++) _define_colour_component(i,result_buffer);
-	if (rp->depth) _define_depth_component(rp->formats.size());
+	if (rp->depth) _define_depth_component();
 
 	// create framebuffer
 	for (u32 i=0;i<m_LayerCount;i++)
 	{
+		// assemble attachments
+		vector<VkImageView> __Attachments;
+		for (u8 j=0;j<m_ImageCount;j++) __Attachments.push_back(components[i*m_ImageCount+j]);
+		if (rp->depth) __Attachments.push_back(components[m_LayerCount*m_ImageCount]);
+		// FIXME ...
+
+		// create framebuffer
 		VkFramebufferCreateInfo __FramebufferInfo = {  };
 		__FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
 		__FramebufferInfo.renderPass = rp->render_pass;
@@ -49,7 +64,7 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 		__FramebufferInfo.height = pm_FrameDimension->extent.height;
 		__FramebufferInfo.layers = 1;
 		__FramebufferInfo.attachmentCount = m_ComponentCount;
-		__FramebufferInfo.pAttachments = &components[i*m_ComponentCount];
+		__FramebufferInfo.pAttachments = &__Attachments[0];
 		VkResult __Result = vkCreateFramebuffer(g_GPU.gpu,&__FramebufferInfo,nullptr,&m_Framebuffers[i]);
 		COMM_ERR_COND(__Result!=VK_SUCCESS,"could not create framebuffer");
 		GPU_NAME(m_Framebuffers[i],gdname+" Framebuffer ("
@@ -450,7 +465,7 @@ inline void Framebuffer::_define_colour_component(u8 i,s16 rb)
 	g_GPU.allocate_vram(m_AttachmentMemory[i],attachment_images[i]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[i],m_AttachmentMemory[i],0);
 	_generate_framebuffer_image_view(&components[i],attachment_images[i],__Format,VK_IMAGE_ASPECT_COLOR_BIT,
-									 m_ComponentCount,m_LayerCount);
+									 m_ImageCount,m_LayerCount);
 
 	// debug naming
 	GPU_NAME(attachment_images[i],DEBUG_NAME+" Attachment Image "+std::to_string(i));
@@ -470,25 +485,26 @@ inline void Framebuffer::_define_colour_component(u8 i,s16 rb)
 
 /**
  *	helper for depth component definition, only a single one per framebuffer allowed for obvious reasons
- *	\param depth_channel: channel index for depth component
  */
-inline void Framebuffer::_define_depth_component(u8 depth_channel)
+inline void Framebuffer::_define_depth_component()
 {
 #ifdef VKBUILD
+	u32 __DepthIV = m_LayerCount*m_ImageCount;
+
 	// depth component setup
 	_generate_framebuffer_image(
-			&attachment_images[depth_channel],pm_FrameDimension,g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],
+			&attachment_images[m_ImageCount],pm_FrameDimension,g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],
 			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,m_LayerCount);
-	g_GPU.allocate_vram(m_AttachmentMemory[depth_channel],attachment_images[depth_channel]);
-	vkBindImageMemory(g_GPU.gpu,attachment_images[depth_channel],m_AttachmentMemory[depth_channel],0);
-	_generate_framebuffer_image_view(&components[depth_channel],attachment_images[depth_channel],
+	g_GPU.allocate_vram(m_AttachmentMemory[m_ImageCount],attachment_images[m_ImageCount]);
+	vkBindImageMemory(g_GPU.gpu,attachment_images[m_ImageCount],m_AttachmentMemory[m_ImageCount],0);
+	_generate_framebuffer_image_view(&components[__DepthIV],attachment_images[m_ImageCount],
 									 g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],VK_IMAGE_ASPECT_DEPTH_BIT,
-									 m_ComponentCount,m_LayerCount);
+									 __DepthIV,1);
 
 	// debug naming
-	GPU_NAME(attachment_images[depth_channel],DEBUG_NAME+" Depth Image");
-	GPU_NAME(components[depth_channel],DEBUG_NAME+" Depth Image View");
-	GPU_NAME(m_AttachmentMemory[depth_channel],DEBUG_NAME+" Depth Memory");
+	GPU_NAME(attachment_images[m_ImageCount],DEBUG_NAME+" Depth Image");
+	GPU_NAME(components[__DepthIV],DEBUG_NAME+" Depth Image View");
+	GPU_NAME(m_AttachmentMemory[m_ImageCount],DEBUG_NAME+" Depth Memory");
 
 #else
 	glGenTextures(1,&m_DepthComponent);

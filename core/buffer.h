@@ -52,7 +52,7 @@ public:
 private:
 	void _create_render_pass(RenderPass* rp);
 	void _define_colour_component(u8 i,s16 rb);
-	void _define_depth_component(u8 depth_channel);
+	void _define_depth_component();
 
 public:
 	vector<VkImage> attachment_images;
@@ -68,6 +68,7 @@ private:
 	FrameDimensions* pm_FrameDimension;
 	VkRenderPassBeginInfo m_RPBeginInfo = {  };
 	FramebufferFeatures m_Features;
+	u8 m_ImageCount;
 	u8 m_ComponentCount = 0;
 	u32 m_LayerCount = 1;
 	bool m_ResultBuffer = false;
