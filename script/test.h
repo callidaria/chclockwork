@@ -25,6 +25,7 @@ private:
 	Font* m_Font;
 	lptr<UIBatch> m_UI;
 	lptr<Button> m_BTNTextures,m_BTNVoxel,m_BTNParcour,m_BTNLightbake;
+	u32 NOW = 4;
 
 	// scenes
 	SpriteWorks m_SpriteWorks;

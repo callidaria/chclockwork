@@ -1158,10 +1158,12 @@ Renderer::Renderer()
 			DEBUG_PARAMETER("Shadow Projection"));
 	m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].setup(
 			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_FORWARD_CAPTURE]
-			DEBUG_PARAMETER("Forward Capture"),FRAMEBUFFER_FEATURE_CUBED_BUFFER);
+			DEBUG_PARAMETER("Forward Capture"),/*FRAMEBUFFER_FEATURE_CUBED_BUFFER*/
+			(FramebufferFeatures)(FRAMEBUFFER_FEATURE_BUFFER_READBACK|FRAMEBUFFER_FEATURE_CUBED_BUFFER));
 	m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].setup(
 			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_PROCESSING]
-			DEBUG_PARAMETER("Irradiance Processing"),FRAMEBUFFER_FEATURE_BUFFER_READBACK);
+			DEBUG_PARAMETER("Irradiance Processing"),
+			(FramebufferFeatures)(FRAMEBUFFER_FEATURE_BUFFER_READBACK|FRAMEBUFFER_FEATURE_CUBED_BUFFER));
 	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture later
 
 	// setup default pipelines
@@ -1857,8 +1859,6 @@ void Renderer::capture_irradiance_map(vec3 position)
 		_update_uniforms();
 
 		// capture forward geometry
-		// TODO synchronize readyness of the first capture with the processing of the second just like in
-		//		Renderer::update(), this should not require a second set of update & swap
 		m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].record(i);
 		_update_geometry(m_GeometryBatches,m_ParticleBatches);
 		m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].stop();
@@ -1866,14 +1866,48 @@ void Renderer::capture_irradiance_map(vec3 position)
 		// finish face projection process
 		g_Frame.update();
 		g_Frame.clear();
+		// TODO synchronize readyness of the first capture with the processing of the second just like in
+		//		Renderer::update(), this should not require a second set of update & swap
 	}
 
-	// TODO calculate diffuse result
-	// TODO calculate specular result
+	// setup cube projection scene
+	/*
+	GeometryBatch* __ProjectionBatch = register_geometry_batch("IrradianceProjection",m_IBLDiffusePipeline,1);
+	GeometryTuple* __ProjectionCube = __ProjectionBatch->add_geometry(
+			Mesh::CUBEMAP_CUBE,CUBEMAP_CUBE_VERTEX_LENGTH,CUBEMAP_CUBE_FLOAT_STRIDE*sizeof(f32));
+	__ProjectionBatch->load();
+
+	// setup pass of captured scene as cubemap (multihandle)
+	VkImageView __SceneCaptureCM = m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].generate_cubemap_handle(0);
+	__ProjectionCube->ubo.dsets[1].link_result(0,__SceneCaptureCM);
+
+	// iterate irradiance processing
+	for (u8 i=0;i<6;i++)
+	{
+		m_UBufferMem.otrafo.view = __Camera.view[i];
+		_update_uniforms();
+
+		// calculate diffuse component
+		m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].record(i);
+		_update_geometry(m_GeometryBatches,m_ParticleBatches);
+		m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].stop();
+		// FIXME this also includes the forward pass batches from the capture draw... not good
+
+		// finish face irradiance convolution
+		g_Frame.update();
+		g_Frame.clear();
+	}
+	*/
 
 	// exfiltrate buffer image
-	//m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].memory_readback_export("./res/ibl/bake/russia/");
+	//m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].memory_readback_export("./res/ibl/bake/russia/");
+	m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].memory_readback_export("./res/ibl/bake/russia/");
 
+	// cleanup & confirm completion
+	/*
+	unload(__ProjectionBatch);
+	g_GPU.free(__SceneCaptureCM);
+	*/
 	COMM_CNF();
 }
 

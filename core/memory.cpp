@@ -575,6 +575,7 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(
 	COMM_ERR_COND(__Result!=VK_SUCCESS,"texture sampler creation failed");
 	// TODO this will be the texture settings++ from ogl version
 	// FIXME many of this does not need to happen over and over again for each gpupixelbuffer
+	//		it is possible & advisable to not create a sampler for each singular texture like a bot
 	// TODO maybe no 1:1 relationship for samplers. not every texture needs its own sampler
 
 	// image component debug naming

@@ -385,7 +385,7 @@ inline void _generate_framebuffer_image(VkImage* img,FrameDimensions* dim,VkForm
 	__ImageInfo.usage = usage;
 	__ImageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	__ImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-	__ImageInfo.flags = 0;
+	__ImageInfo.flags = 0|(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT*(layers==6));
 	VkResult __Result = vkCreateImage(g_GPU.gpu,&__ImageInfo,nullptr,img);
 	COMM_ERR_COND(__Result!=VK_SUCCESS,"failed to create framebuffer component, image generation failed");
 }
