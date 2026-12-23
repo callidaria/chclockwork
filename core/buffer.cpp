@@ -54,7 +54,7 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 		// assemble attachments
 		vector<VkImageView> __Attachments;
 		for (u8 j=0;j<m_ImageCount;j++) __Attachments.push_back(components[i*m_ImageCount+j]);
-		if (rp->depth) __Attachments.push_back(components[m_LayerCount*m_ImageCount]);
+		if (rp->depth) __Attachments.push_back(components[m_DepthIV]);
 		// FIXME ...
 
 		// create framebuffer
@@ -73,7 +73,7 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 	}
 
 	// populate clear values
-	m_ClearValues = vector<VkClearValue>(components.size(),g_Frame.clear_colour[CLEAR_COLOUR_FRAME]);
+	m_ClearValues = vector<VkClearValue>(m_ComponentCount,g_Frame.clear_colour[CLEAR_COLOUR_FRAME]);
 	if (rp->depth) m_ClearValues.back() = g_Frame.clear_colour[CLEAR_COLOUR_DEPTH];
 
 	// setup draw info
@@ -81,7 +81,7 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 	m_RPBeginInfo.renderPass = rp->render_pass;
 	m_RPBeginInfo.renderArea.offset = { 0,0 };
 	m_RPBeginInfo.renderArea.extent = pm_FrameDimension->extent;
-	m_RPBeginInfo.clearValueCount = components.size();
+	m_RPBeginInfo.clearValueCount = m_ClearValues.size();
 	m_RPBeginInfo.pClearValues = &m_ClearValues[0];
 
 #else
@@ -142,11 +142,11 @@ void Framebuffer::record(u32 i)
 	m_RPBeginInfo.framebuffer = m_Framebuffers[i];
 	vkCmdBeginRenderPass(g_GPU.acquire_graphical_command_buffer()->buffer,&m_RPBeginInfo,
 						 VK_SUBPASS_CONTENTS_INLINE);
-	Frame::set_viewport(pm_FrameDimension);
 #else
 	glBindFramebuffer(GL_FRAMEBUFFER,m_Buffer);
 	Frame::clear();
 #endif
+	Frame::set_viewport(pm_FrameDimension);
 }
 
 /**
@@ -295,10 +295,9 @@ void Framebuffer::memory_readback_export(const char* path,u8 c)
  */
 void Framebuffer::_create_render_pass(RenderPass* rp)
 {
-	u8 __Channels = rp->formats.size();
 	vector<VkAttachmentDescription> __AttachDesc = vector<VkAttachmentDescription>(m_ComponentCount);
 	vector<VkAttachmentReference> __AttachRef = vector<VkAttachmentReference>(m_ComponentCount);
-	for (u8 i=0;i<__Channels;i++)
+	for (u8 i=0;i<m_ImageCount;i++)
 	{
 		// specify colour component
 		__AttachDesc[i] = {  };
@@ -324,28 +323,28 @@ void Framebuffer::_create_render_pass(RenderPass* rp)
 	if (rp->depth)
 	{
 		// specify colour component
-		__AttachDesc[__Channels] = {  };
-		__AttachDesc[__Channels].format = g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH];
-		__AttachDesc[__Channels].samples = VK_SAMPLE_COUNT_1_BIT;
-		__AttachDesc[__Channels].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-		__AttachDesc[__Channels].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		__AttachDesc[__Channels].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // TODO enable/disable
-		__AttachDesc[__Channels].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
-		__AttachDesc[__Channels].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		__AttachDesc[__Channels].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+		__AttachDesc[m_ImageCount] = {  };
+		__AttachDesc[m_ImageCount].format = g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH];
+		__AttachDesc[m_ImageCount].samples = VK_SAMPLE_COUNT_1_BIT;
+		__AttachDesc[m_ImageCount].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		__AttachDesc[m_ImageCount].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		__AttachDesc[m_ImageCount].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // TODO enable/disable
+		__AttachDesc[m_ImageCount].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
+		__AttachDesc[m_ImageCount].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		__AttachDesc[m_ImageCount].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
 		// specify fragment output location
-		__AttachRef[__Channels] = {  };
-		__AttachRef[__Channels].attachment = __Channels;
-		__AttachRef[__Channels].layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+		__AttachRef[m_ImageCount] = {  };
+		__AttachRef[m_ImageCount].attachment = m_ImageCount;
+		__AttachRef[m_ImageCount].layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 	}
 
 	// specify graphical subpass
 	VkSubpassDescription __SubpassDesc = {  };
 	__SubpassDesc.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-	__SubpassDesc.colorAttachmentCount = __Channels;
+	__SubpassDesc.colorAttachmentCount = m_ImageCount;
 	__SubpassDesc.pColorAttachments = &__AttachRef[0];
-	__SubpassDesc.pDepthStencilAttachment = (rp->depth) ? &__AttachRef[__Channels] : nullptr;
+	__SubpassDesc.pDepthStencilAttachment = (rp->depth) ? &__AttachRef[m_ImageCount] : nullptr;
 
 	// subpass dependency
 	// this will prevent write hazards for WRITE_AFTER_READ so it is necessary for correct sync
@@ -358,7 +357,7 @@ void Framebuffer::_create_render_pass(RenderPass* rp)
 	__SubpassDependency.dstStageMask
 			= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
 	__SubpassDependency.dstAccessMask
-			= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+			= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|(rp->depth*VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
 
 	// render pass creation
 	VkRenderPassCreateInfo __RPInfo = {  };
@@ -409,7 +408,7 @@ inline void _generate_framebuffer_image(VkImage* img,FrameDimensions* dim,VkForm
  *	\param format: colourspace format
  *	\param aspect: included image aspects
  */
-inline void _generate_framebuffer_image_view(VkImageView* imgview,VkImage img,VkFormat format,
+inline void _generate_framebuffer_image_views(VkImageView* imgview,VkImage img,VkFormat format,
 											 VkImageAspectFlags aspect,u8 cmp,u32 layers)
 {
 	for (u32 i=0;i<layers;i++)
@@ -461,8 +460,8 @@ inline void Framebuffer::_define_colour_component(u8 i,s16 rb)
 			|VK_IMAGE_USAGE_TRANSFER_SRC_BIT*(!!(m_Features&FRAMEBUFFER_FEATURE_BUFFER_READBACK)),m_LayerCount);
 	g_GPU.allocate_vram(m_AttachmentMemory[i],attachment_images[i]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[i],m_AttachmentMemory[i],0);
-	_generate_framebuffer_image_view(&components[i],attachment_images[i],__Format,VK_IMAGE_ASPECT_COLOR_BIT,
-									 m_ImageCount,m_LayerCount);
+	_generate_framebuffer_image_views(&components[i],attachment_images[i],__Format,VK_IMAGE_ASPECT_COLOR_BIT,
+									  m_ImageCount,m_LayerCount);
 
 	// debug naming
 	GPU_NAME(attachment_images[i],DEBUG_NAME+" Attachment Image "+std::to_string(i));
@@ -492,9 +491,9 @@ inline void Framebuffer::_define_depth_component()
 			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,m_LayerCount);
 	g_GPU.allocate_vram(m_AttachmentMemory[m_ImageCount],attachment_images[m_ImageCount]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[m_ImageCount],m_AttachmentMemory[m_ImageCount],0);
-	_generate_framebuffer_image_view(&components[m_DepthIV],attachment_images[m_ImageCount],
-									 g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],VK_IMAGE_ASPECT_DEPTH_BIT,
-									 m_DepthIV,1);
+	_generate_framebuffer_image_views(&components[m_DepthIV],attachment_images[m_ImageCount],
+									  g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],VK_IMAGE_ASPECT_DEPTH_BIT,
+									  m_DepthIV,1);
 
 	// debug naming
 	GPU_NAME(attachment_images[m_ImageCount],DEBUG_NAME+" Depth Image");

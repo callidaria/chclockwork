@@ -65,7 +65,6 @@ private:
 	vector<VkClearValue> m_ClearValues;
 	vector<VkFramebuffer> m_Framebuffers;
 	vector<GPUBufferFormat> m_Formats;
-	FrameDimensions* pm_FrameDimension;
 	VkRenderPassBeginInfo m_RPBeginInfo = {  };
 	FramebufferFeatures m_Features;
 	u8 m_ImageCount;
@@ -76,6 +75,7 @@ private:
 #else
 	u32 m_Buffer;
 #endif
+	FrameDimensions* pm_FrameDimension;
 
 	DEBUG_NAME_DEF();
 };
