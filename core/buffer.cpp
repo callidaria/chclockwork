@@ -28,6 +28,7 @@ void Framebuffer::setup(TargetResolution res,RenderPass* rp DEBUG_PARAMETER_DEF(
 	m_ComponentCount = m_ImageCount+rp->depth;
 	m_ResultBuffer = result_buffer>-1;
 	m_LayerCount = 1+5*!!(feat&FRAMEBUFFER_FEATURE_CUBED_BUFFER);
+	m_DepthIV = m_LayerCount*m_ImageCount;
 
 	// allocation for framebuffer local components
 	components.resize(rp->formats.size()*m_LayerCount+rp->depth);
@@ -118,19 +119,15 @@ void Framebuffer::setup_result(RenderPass* rp,vector<Framebuffer>& fbs)
 void Framebuffer::vanish()
 {
 #ifdef VKBUILD
-	// free component handle
-	for (u8 i=0;i<m_ComponentCount;i++)
-	{
-		for (u32 j=0;j<m_LayerCount;j++) g_GPU.free(components[j*m_ComponentCount+i]);
-		g_GPU.free(m_AttachmentMemory[i]);
+	// kill image components
+	for (__fbuffer_component& p_CMP : components) g_GPU.free(p_CMP);
+	for (VkDeviceMemory& p_MEM : m_AttachmentMemory) g_GPU.free(p_MEM);
 
-		// free component memory should it have been allocated by the framebuffer. only continue free
-		// for the first element for byproducts & also possible depth buffer component alongside swapchain result
-		if (i==0&&m_ResultBuffer) continue;
-		g_GPU.free(attachment_images[i]);
-	}
+	// free component memory should it have been allocated by the framebuffer. only continue free
+	// for the first element for byproducts & also possible depth buffer component alongside swapchain result
+	for (u32 i=m_ResultBuffer;i<attachment_images.size();i++) g_GPU.free(attachment_images[i]);
 
-	// kill framebuffer
+	// kill depth & framebuffer
 	for (u32 i=0;i<m_LayerCount;i++) g_GPU.free(m_Framebuffers[i]);
 #endif
 }
@@ -489,21 +486,19 @@ inline void Framebuffer::_define_colour_component(u8 i,s16 rb)
 inline void Framebuffer::_define_depth_component()
 {
 #ifdef VKBUILD
-	u32 __DepthIV = m_LayerCount*m_ImageCount;
-
 	// depth component setup
 	_generate_framebuffer_image(
 			&attachment_images[m_ImageCount],pm_FrameDimension,g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],
 			VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,m_LayerCount);
 	g_GPU.allocate_vram(m_AttachmentMemory[m_ImageCount],attachment_images[m_ImageCount]);
 	vkBindImageMemory(g_GPU.gpu,attachment_images[m_ImageCount],m_AttachmentMemory[m_ImageCount],0);
-	_generate_framebuffer_image_view(&components[__DepthIV],attachment_images[m_ImageCount],
+	_generate_framebuffer_image_view(&components[m_DepthIV],attachment_images[m_ImageCount],
 									 g_GPU.formats[GPU_BUFFER_FORMAT_DEPTH],VK_IMAGE_ASPECT_DEPTH_BIT,
-									 __DepthIV,1);
+									 m_DepthIV,1);
 
 	// debug naming
 	GPU_NAME(attachment_images[m_ImageCount],DEBUG_NAME+" Depth Image");
-	GPU_NAME(components[__DepthIV],DEBUG_NAME+" Depth Image View");
+	GPU_NAME(components[m_DepthIV],DEBUG_NAME+" Depth Image View");
 	GPU_NAME(m_AttachmentMemory[m_ImageCount],DEBUG_NAME+" Depth Memory");
 
 #else

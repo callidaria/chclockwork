@@ -71,6 +71,7 @@ private:
 	u8 m_ImageCount;
 	u8 m_ComponentCount = 0;
 	u32 m_LayerCount = 1;
+	u32 m_DepthIV;
 	bool m_ResultBuffer = false;
 #else
 	u32 m_Buffer;
