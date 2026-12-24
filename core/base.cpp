@@ -583,13 +583,15 @@ struct CameraCubeViewTuple
 };
 
 // constant to form a full cube through full view matrix ensemble for each side
+// this supports capture !!!!for +y up +z forward!!!! conforming to import cubemap imagery in
+// skybox vertex shader. that means the artificial scene capture also has to be in this awful coordinate system
 static const CameraCubeViewTuple __cubecam_view_attribs[6] = {
 	{ vec3( 1, 0, 0),vec3( 0, 0, 1) },	// +X
 	{ vec3(-1, 0, 0),vec3( 0, 0, 1) },	// -X
-	{ vec3( 0,-1, 0),vec3( 0, 0, 1) },	// -Y
-	{ vec3( 0, 1, 0),vec3( 0, 0, 1) },	// +Y
-	{ vec3( 0, 0, 1),vec3( 0, 1, 0) },	// +Z
-	{ vec3( 0, 0,-1),vec3( 0,-1, 0) },	// -Z
+	{ vec3( 0, 0,-1),vec3( 0, 1, 0) },	// -Y  this capture is actually +y, but enum position is flipped in load
+	{ vec3( 0, 0, 1),vec3( 0,-1, 0) },	// +Y
+	{ vec3( 0, 1, 0),vec3( 0, 0, 1) },	// +Z
+	{ vec3( 0,-1, 0),vec3( 0, 0, 1) },	// -Z
 };
 
 /**
@@ -608,7 +610,10 @@ CameraCube::CameraCube(vec3 pos,f32 f)
 void CameraCube::update()
 {
 	for (u8 i=0;i<6;i++)
-		view[i] = glm::lookAt(position,__cubecam_view_attribs[i].direction,__cubecam_view_attribs[i].up);
+	{
+		view[i] = glm::lookAt(position,position+__cubecam_view_attribs[i].direction,
+							  __cubecam_view_attribs[i].up);
+	}
 }
 
 /**

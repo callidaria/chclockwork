@@ -30,6 +30,7 @@ private:
 	SpriteWorks m_SpriteWorks;
 	RoomVoxels m_RoomVoxels;
 	ParcourParcs m_ParcourParcs;
+	s32 n = -4;
 
 	// self reference
 	lptr<UpdateRoutine> m_Self;

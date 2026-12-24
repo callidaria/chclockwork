@@ -38,7 +38,8 @@ SceneListing::SceneListing(Font* font)
 void SceneListing::update()
 {
 	u8 __Action = m_BTNTextures->confirm+m_BTNVoxel->confirm*2+m_BTNParcour->confirm*3;
-	if (m_BTNLightbake->confirm) Lightmap::irradiance_capture();
+	if (n==0||m_BTNLightbake->confirm) Lightmap::irradiance_capture();
+	n--;
 
 	// load requested scene
 	if (!__Action) return;

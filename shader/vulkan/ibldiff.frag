@@ -3,7 +3,7 @@
 
 layout(location = 0) in vec3 Position;
 
-layout(location = 0) out vec4 pixelColour;
+layout(location = 0) out vec4 result_colour;
 
 // buffers
 layout(set = 2,binding = 0) uniform samplerCube scap;
@@ -31,5 +31,7 @@ void main()
 			samples++;
 		}
 	}
-	pixelColour = vec4(result*PI*(1./float(samples)),1.);
+	result_colour = vec4(result*PI*(1./float(samples)),1.);
+	//result_colour = texture(scap,Position);
+	result_colour = vec4(Position,1);
 }
