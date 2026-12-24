@@ -1202,24 +1202,24 @@ Renderer::Renderer()
 	// setup global ubo data for slot 0
 	m_GlobalSetOffset = g_UniformBuffer.mcr.acquire_memory_segment_aligned(sizeof(UniformBufferMemory));
 	m_GlobalDescriptorSet.allocate(0,16);
-	m_GlobalDescriptorSet.define_data_segment(GSE_CAMERA_TRANSFORM_LOCATION,
-											  m_GlobalSetOffset+offsetof(UniformBufferMemory,otrafo),
-											  sizeof(ObjectTransformation));
-	m_GlobalDescriptorSet.define_data_segment(GSE_CSYSTEM_TRANSFORM_LOCATION,
-											  m_GlobalSetOffset+offsetof(UniformBufferMemory,strafo),
-											  sizeof(SpriteTransformation));
-	m_GlobalDescriptorSet.define_data_segment(GSE_CAMERA_ATTRIBUTES_LOCATION,
-											  m_GlobalSetOffset+offsetof(UniformBufferMemory,camera),
-											  sizeof(CameraAttributes));
-	m_GlobalDescriptorSet.define_data_segment(GSE_LIGHTING_LOCATION,
-											  m_GlobalSetOffset+offsetof(UniformBufferMemory,lighting),
-											  sizeof(Lighting));
-	m_GlobalDescriptorSet.define_data_segment(GSE_SHADOW_LOCATION,
-											  m_GlobalSetOffset+offsetof(UniformBufferMemory,orth_shadow),
-											  sizeof(OrthographicShadow));
-	m_GlobalDescriptorSet.define_texture_segment(GSE_SPRITE_ATLAS_LOCATION,
-												 GSE_SHADOW_MAP_LOCATION-GSE_SPRITE_ATLAS_LOCATION+1,
-												 TEXTURE_ATTRIBUTE_TYPE_TEXTURE);
+	m_GlobalDescriptorSet.define_data_segment(
+			GSE_CAMERA_TRANSFORM_LOCATION,m_GlobalSetOffset+offsetof(UniformBufferMemory,otrafo),
+			sizeof(ObjectTransformation));
+	m_GlobalDescriptorSet.define_data_segment(
+			GSE_CSYSTEM_TRANSFORM_LOCATION,m_GlobalSetOffset+offsetof(UniformBufferMemory,strafo),
+			sizeof(SpriteTransformation));
+	m_GlobalDescriptorSet.define_data_segment(
+			GSE_CAMERA_ATTRIBUTES_LOCATION,m_GlobalSetOffset+offsetof(UniformBufferMemory,camera),
+			sizeof(CameraAttributes));
+	m_GlobalDescriptorSet.define_data_segment(
+			GSE_LIGHTING_LOCATION,m_GlobalSetOffset+offsetof(UniformBufferMemory,lighting),sizeof(Lighting));
+	m_GlobalDescriptorSet.define_data_segment(
+			GSE_SHADOW_LOCATION,m_GlobalSetOffset+offsetof(UniformBufferMemory,orth_shadow),
+			sizeof(OrthographicShadow));
+	m_GlobalDescriptorSet.define_texture_segment(
+			GSE_SPRITE_ATLAS_LOCATION,GSE_SHADOW_MAP_LOCATION-GSE_SPRITE_ATLAS_LOCATION+1,
+			TEXTURE_ATTRIBUTE_TYPE_TEXTURE);
+	// TODO this should be able to autodefine by accumulating definitions for set = 0 in shaders
 
 	// linking buffer results
 	m_GlobalDescriptorSet.link_result(GSE_SPRITE_ATLAS_LOCATION,&m_GPUSpriteTextures.atlas);
@@ -1237,6 +1237,7 @@ Renderer::Renderer()
 									  m_Framebuffers[RENDER_STAGE_SHADOW_PROJECTION].components[0]);
 
 	// load ubo
+	m_TargetUBO.create(m_TargetPipeline);
 	m_SpriteUBO.create(m_SpritePipeline);
 	m_TextUBO.create(m_TextPipeline);
 
@@ -1837,6 +1838,14 @@ PointLight* Renderer::add_pointlight(vec3 position,vec3 colour,f32 intensity,f32
 /**
  *	TODO
  */
+void Renderer::set_irradiance_map(Cubemap* im)
+{
+	m_TargetUBO.attach_texture(TARGET_IRRADIANCE_DIFFUSE_LOCATION,&im->cubemap);
+}
+
+/**
+ *	TODO
+ */
 void Renderer::capture_irradiance_map(vec3 position)
 {
 	COMM_AWT("preprocessing lightmaps");
@@ -1987,7 +1996,7 @@ void Renderer::_update_target()
 {
 	m_TargetVertexArray.bind();
 	m_TargetPipeline->enable();
-	m_GlobalDescriptorSet.bind(m_TargetPipeline->pipeline_layout);
+	m_TargetUBO.bind();
 	vkCmdDraw(g_GPU.acquire_graphical_command_buffer()->buffer,6,1,0,0);
 }
 
@@ -2001,6 +2010,7 @@ void Renderer::_update_uniforms()
 	m_GlobalDescriptorSet.update_frame();
 
 	// update ui uniforms
+	m_TargetUBO.update();
 	m_SpriteUBO.update();
 	m_TextUBO.update();
 

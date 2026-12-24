@@ -62,6 +62,11 @@ layout(set = 0,binding = 42) uniform OrthographicShadow
 } os;
 
 
+// irradiance mapping
+layout(set = 2,binding = 0) uniform samplerCube irr_diffuse;
+//layout(set = 2,binding = 1) uniform samplerCube irr_specular;
+
+
 // constants
 const float PI = 3.141592653;
 const float shadow_intensity = 1.;
@@ -124,6 +129,10 @@ void main()
 		sdw_component += lumen_sun(position,colour,normal,metalness,roughness,lgt.sunlights[i]);
 	for (int i=0;i<lgt.pointlights_active;i++)
 		lgt_component += lumen_point(position,colour,normal,metalness,roughness,lgt.pointlights[i]);
+
+	// diffuse gi from pre-convoluted irradiance mapping
+	vec3 idiff = texture(irr_diffuse,normal).rgb;
+	// TODO
 
 	// process shadows with dynamic bias for sloped surfaces
 	vec3 shadow_dir = normalize(os.source);

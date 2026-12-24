@@ -55,6 +55,10 @@ enum GlobalShaderEndpoint : u16
 	GSE_SHADOW_LOCATION,
 };
 
+// target ubo texture set locations
+constexpr u32 TARGET_IRRADIANCE_DIFFUSE_LOCATION = 0;
+constexpr u32 TARGET_IRRADIANCE_SPECULAR_LOCATION = 1;
+
 // uniform buffer set description. this defines data & texture channels in descriptor set vector
 // over 4 guaranteed sets there will be 0: globals, but set 0 will be ignored when generating ubo vectors for
 // batches. which means all sets in this enum are offset by -1.
@@ -565,6 +569,7 @@ public:
 	// lighting
 	SunLight* add_sunlight(vec3 position,vec3 colour,f32 intensity,bool shadow_source=false);
 	PointLight* add_pointlight(vec3 position,vec3 colour,f32 intensity,f32 constant,f32 linear,f32 quadratic);
+	void set_irradiance_map(Cubemap* im);
 	void capture_irradiance_map(vec3 position);
 
 	// animation
@@ -614,7 +619,7 @@ private:
 	// sprites
 	InPlaceArray<Sprite> m_Sprites;
 	DescriptorSetMemory m_GlobalUBO;
-	UniformBufferObject m_SpriteUBO,m_TextUBO;
+	UniformBufferObject m_TargetUBO,m_SpriteUBO,m_TextUBO;
 
 	// text
 	InPlaceArray<Font> m_Fonts = InPlaceArray<Font>(RENDERER_MAXIMUM_FONT_COUNT);

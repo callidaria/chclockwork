@@ -20,8 +20,9 @@ void ParcourParcs::init()
 			"ParcAnimShadow","./shader/vulkan/bin/animation_shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
 	ShaderPipeline* __CubemapPipeline = g_Renderer.register_pipeline(
-			//"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
-			"Cubemap","./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
+			"Cubemap",
+			"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
+			//"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches
@@ -73,10 +74,14 @@ void ParcourParcs::init()
 	Material* __GoldMaterial = g_Renderer.register_material("Gold","./res/test/gold.png");
 	Material* __DudeMaterial = g_Renderer.register_material("Dude","./res/private/texmex.jpg");
 
+	// irradiance map
+	Cubemap* __IrradianceMap = g_Renderer.register_cubemap_classical("IrrDiffRussia","./res/ibl/bake/russia");
+	g_Renderer.set_irradiance_map(__IrradianceMap);
+
 	// cubemap
-	Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
+	//Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
 	//Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("./res/cm/yokohama",TEXTURE_FORMAT_SRGB);
-	__Cubemap->ubo.attach_texture(0,__CubemapTexture);
+	__Cubemap->ubo.attach_texture(0,&__IrradianceMap->cubemap);
 
 	// lightbulbs
 	__BulbBatch->load(Mesh::SPHERE,TEST_LIGHTBULB_COUNT,sizeof(BallIndex));
@@ -92,7 +97,7 @@ void ParcourParcs::init()
 	__BulbBatch->update_instances();
 
 	// setup lighting
-	g_Renderer.add_sunlight(vec3(75,-150,100),vec3(1.f),.5f,true);
+	//g_Renderer.add_sunlight(vec3(75,-150,100),vec3(1.f),.5f,true);
 	for (u8 i=0;i<TEST_LIGHTBULB_COUNT;i++)
 		g_Renderer.add_pointlight(__BulbIndices[i].position,__BulbIndices[i].colour,7.5f,1.f,.8f,.24f);
 
