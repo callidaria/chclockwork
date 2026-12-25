@@ -569,6 +569,7 @@ public:
 	// lighting
 	SunLight* add_sunlight(vec3 position,vec3 colour,f32 intensity,bool shadow_source=false);
 	PointLight* add_pointlight(vec3 position,vec3 colour,f32 intensity,f32 constant,f32 linear,f32 quadratic);
+	void add_shadow_source(vec3 position);
 	void set_irradiance_map(Cubemap* im);
 	void capture_irradiance_map(vec3 position);
 

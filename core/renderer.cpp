@@ -1802,6 +1802,7 @@ SunLight* Renderer::add_sunlight(vec3 position,vec3 colour,f32 intensity,bool sh
 	// update orthographic light projection
 	if (shadow_source)
 	{
+		add_shadow_source(position);
 		m_ShadowProjection = Camera3D(vec3(0),position,30,30,1000.f);
 		m_UBufferMem.orth_shadow.view = m_ShadowProjection.view;
 		m_UBufferMem.orth_shadow.proj = m_ShadowProjection.proj;
@@ -1810,8 +1811,6 @@ SunLight* Renderer::add_sunlight(vec3 position,vec3 colour,f32 intensity,bool sh
 
 	return &m_UBufferMem.lighting.sunlights[m_UBufferMem.lighting.sunlights_active++];
 }
-// TODO stacking multiple shadow sources to combine into mutidirectional map
-// TODO also shadow cascading and dynamic targeting information, attached to scene center or camera focus
 
 /**
  *	pointlight attenuates over distance, as described by a function
@@ -1835,6 +1834,19 @@ PointLight* Renderer::add_pointlight(vec3 position,vec3 colour,f32 intensity,f32
 	};
 	return &m_UBufferMem.lighting.pointlights[m_UBufferMem.lighting.pointlights_active++];
 }
+
+/**
+ *	TODO
+ */
+void Renderer::add_shadow_source(vec3 position)
+{
+	m_ShadowProjection = Camera3D(vec3(0),position,30,30,1000.f);
+	m_UBufferMem.orth_shadow.view = m_ShadowProjection.view;
+	m_UBufferMem.orth_shadow.proj = m_ShadowProjection.proj;
+	m_UBufferMem.orth_shadow.source = position;
+}
+// TODO stacking multiple shadow sources to combine into mutidirectional map
+// TODO also shadow cascading and dynamic targeting information, attached to scene center or camera focus
 
 /**
  *	TODO

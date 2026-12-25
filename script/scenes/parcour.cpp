@@ -21,8 +21,8 @@ void ParcourParcs::init()
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
 	ShaderPipeline* __CubemapPipeline = g_Renderer.register_pipeline(
 			"Cubemap",
-			"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
-			//"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
+			//"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
+			"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches
@@ -75,15 +75,16 @@ void ParcourParcs::init()
 	Material* __DudeMaterial = g_Renderer.register_material("Dude","./res/private/texmex.jpg");
 
 	// irradiance map
-	Cubemap* __IrradianceMap = g_Renderer.register_cubemap_classical("IrrDiffRussia","./res/ibl/bake/russia");
+	Cubemap* __IrradianceMap = g_Renderer.register_cubemap_classical("IrrDiffRussia","./res/ibl/bake/russia",
+																	 TEXTURE_FORMAT_RGBA);
 	g_Renderer.set_irradiance_map(__IrradianceMap);
 
 	// cubemap
-	//Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
+	Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
 	//Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("YokoTest","./res/cm/yokohama",
 	//																  TEXTURE_FORMAT_SRGB);
-	//__Cubemap->ubo.attach_texture(0,&__CubemapTexture->cubemap);
-	__Cubemap->ubo.attach_texture(0,&__IrradianceMap->cubemap);
+	__Cubemap->ubo.attach_texture(0,__CubemapTexture);
+	//__Cubemap->ubo.attach_texture(0,&__IrradianceMap->cubemap);
 
 	// lightbulbs
 	__BulbBatch->load(Mesh::SPHERE,TEST_LIGHTBULB_COUNT,sizeof(BallIndex));
@@ -100,6 +101,7 @@ void ParcourParcs::init()
 
 	// setup lighting
 	//g_Renderer.add_sunlight(vec3(75,-150,100),vec3(1.f),.5f,true);
+	g_Renderer.add_shadow_source(vec3(150,100,100));
 	for (u8 i=0;i<TEST_LIGHTBULB_COUNT;i++)
 		g_Renderer.add_pointlight(__BulbIndices[i].position,__BulbIndices[i].colour,7.5f,1.f,.8f,.24f);
 
