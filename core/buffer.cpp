@@ -276,6 +276,7 @@ void Framebuffer::memory_readback_export(const char* path,u8 c)
 		}
 
 		// write & move on
+		stbi__flip_vertically_on_write = true;
 		stbi_write_jpg((__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),__Width,__Height,
 					   CAPTURE_CHANNELS,(void*)p_Data,100);
 		vkUnmapMemory(g_GPU.gpu,__StagingMemory);

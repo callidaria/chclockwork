@@ -149,7 +149,7 @@ void main()
 	// TODO view & projection can be combined here after calculation on host, as was tested before
 
 	// combination
-	vec3 final = sdw_component*(1.-shadow*shadow_intensity)+lgt_component;
+	vec3 final = sdw_component*(1.-shadow*shadow_intensity)+lgt_component+idiff;
 
 	// process sub-geometric occlusion & emission
 	final = final*occlusion;

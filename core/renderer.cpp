@@ -1158,8 +1158,7 @@ Renderer::Renderer()
 			DEBUG_PARAMETER("Shadow Projection"));
 	m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].setup(
 			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_FORWARD_CAPTURE]
-			DEBUG_PARAMETER("Forward Capture"),
-			(FramebufferFeatures)(FRAMEBUFFER_FEATURE_BUFFER_READBACK|FRAMEBUFFER_FEATURE_CUBED_BUFFER));
+			DEBUG_PARAMETER("Forward Capture"),FRAMEBUFFER_FEATURE_CUBED_BUFFER);
 			//FRAMEBUFFER_FEATURE_CUBED_BUFFER);
 	m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].setup(
 			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_PROCESSING]
@@ -1881,7 +1880,6 @@ void Renderer::capture_irradiance_map(vec3 position)
 	}
 
 	// setup cube projection scene
-	/*
 	GeometryBatch* __ProjectionBatch = register_geometry_batch("IrradianceProjection",m_IBLDiffusePipeline,1);
 	GeometryTuple* __ProjectionCube = __ProjectionBatch->add_geometry(
 			Mesh::CUBEMAP_CUBE,CUBEMAP_CUBE_VERTEX_LENGTH,CUBEMAP_CUBE_FLOAT_STRIDE*sizeof(f32));
@@ -1908,16 +1906,13 @@ void Renderer::capture_irradiance_map(vec3 position)
 		g_Frame.update();
 		g_Frame.clear();
 	}
-	*/
 
 	// exfiltrate buffer image
-	m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].memory_readback_export("./res/ibl/bake/russia/");
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].memory_readback_export("./res/ibl/bake/russia/");
 
 	// cleanup & confirm completion
-	/*
 	unload(__ProjectionBatch);
 	g_GPU.free(__SceneCaptureCM);
-	*/
 	COMM_CNF();
 }
 
