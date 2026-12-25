@@ -5,7 +5,13 @@ layout(location = 0) in vec3 Position;
 
 layout(location = 0) out vec4 result_colour;
 
-// buffers
+// surface condition for mip target
+layout(set = 1,binding = 99) uniform SurfaceConditions
+{
+	float roughness;
+} sc;
+
+// captured scene
 layout(set = 2,binding = 0) uniform samplerCube scap;
 
 // constants

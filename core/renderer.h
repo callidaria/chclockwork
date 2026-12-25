@@ -83,7 +83,8 @@ enum RenderStage
 	RENDER_STAGE_FORWARD_DRAW,
 	RENDER_STAGE_GEOMETRY_PASS,
 	RENDER_STAGE_FORWARD_CAPTURE,
-	RENDER_STAGE_IRRADIANCE_PROCESSING,
+	RENDER_STAGE_IRRADIANCE_DIFFUSE,
+	RENDER_STAGE_IRRADIANCE_SPECULAR,
 
 	RENDER_STAGE_DYNAMICFB_LIMIT,  // this signals end of framebuffer autoallocation
 	RENDER_STAGE_RESULT_ASSEMBLY = RENDER_STAGE_DYNAMICFB_LIMIT,
@@ -126,9 +127,15 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 		.depth = true
 	},
 
-	// irradiance map processing
+	// irradiance map diffuse processing
 	{
 		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },  // FIXME !what format is this really?
+		.depth = true
+	},
+
+	// irradiance map specular processing
+	{
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },  // FIXME !probably float huh?
 		.depth = true
 	},
 
@@ -451,6 +458,7 @@ struct GeometryBatch
 	void load();
 	void update();
 	void render();
+	void render(ShaderPipeline* pipeline);
 	void vanish();
 
 	// data
@@ -484,6 +492,7 @@ struct ParticleBatch
 	void update_uniform();
 	void update_instances();
 	void render();
+	void render(ShaderPipeline* pipeline);
 	void vanish();
 
 	// data

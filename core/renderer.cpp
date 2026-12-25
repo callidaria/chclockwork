@@ -914,19 +914,28 @@ void GeometryBatch::update()
 	for (size_t i=0;i<count;i++)
 		objects[i].ubo.auto_update();
 }
+// FIXME auto_update, but _update_uniforms runs this batch update every frame. this is stupidly slow!
+
+/**
+ *	TODO
+ */
+void GeometryBatch::render()
+{
+	render(shader);
+}
 
 /**
  *	draw registered batch geometry
  */
-void GeometryBatch::render()
+inline void GeometryBatch::render(ShaderPipeline* pipeline)
 {
 	vao.bind();
-	shader->enable();
+	pipeline->enable();
 	for (size_t i=0;i<count;i++)
 	{
 		GeometryTuple& p_Tuple = objects[i];
 		p_Tuple.ubo.bind();
-		shader->upload_pcm(p_Tuple.pcm);
+		pipeline->upload_pcm(p_Tuple.pcm);
 		vkCmdDraw(g_GPU.acquire_graphical_command_buffer()->buffer,p_Tuple.vertex_count,1,p_Tuple.offset,0);
 	}
 	// TODO map<u32,void*> can also describe memory uploads pretty independently
@@ -1005,14 +1014,22 @@ void ParticleBatch::update_instances()
 }
 
 /**
- *	draw all registered batch geometry duplicates
+ *	TODO
  */
 void ParticleBatch::render()
 {
+	render(shader);
+}
+
+/**
+ *	draw all registered batch geometry duplicates
+ */
+inline void ParticleBatch::render(ShaderPipeline* pipeline)
+{
 	vao.bind();
-	shader->enable();
+	pipeline->enable();
 	ubo.bind();
-	shader->upload_pcm(pcm);
+	pipeline->upload_pcm(pcm);
 	vkCmdDraw(g_GPU.acquire_graphical_command_buffer()->buffer,vertex_count,active_particles,0,0);
 }
 
@@ -1035,15 +1052,7 @@ void ParticleBatch::vanish()
  */
 void ShadowGeometryBatch::render()
 {
-	batch->vao.bind();
-	shader->enable();
-	for (size_t i=0;i<batch->count;i++)
-	{
-		GeometryTuple& p_Tuple = batch->objects[i];
-		p_Tuple.ubo.bind();
-		shader->upload_pcm(p_Tuple.pcm);
-		vkCmdDraw(g_GPU.acquire_graphical_command_buffer()->buffer,p_Tuple.vertex_count,1,p_Tuple.offset,0);
-	}
+	batch->render(shader);
 }
 
 /**
@@ -1051,11 +1060,7 @@ void ShadowGeometryBatch::render()
  */
 void ShadowParticleBatch::render()
 {
-	batch->vao.bind();
-	shader->enable();
-	batch->ubo.bind();
-	shader->upload_pcm(batch->pcm);
-	vkCmdDraw(g_GPU.acquire_graphical_command_buffer()->buffer,batch->vertex_count,batch->active_particles,0,0);
+	batch->render(shader);
 }
 
 
@@ -1137,6 +1142,8 @@ Renderer::Renderer()
 						   VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT);
 	g_UniformBuffer.define(1,RENDERER_GEOMETRY_INFO_LOCATION,
 						   VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,VK_SHADER_STAGE_VERTEX_BIT);
+	g_UniformBuffer.define(1,RENDERER_LIGHTING_PREPROCESSING_LOCATION,
+						   VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,VK_SHADER_STAGE_FRAGMENT_BIT);
 	g_UniformBuffer.define(1,RENDERER_JOINT_ANIMATION_LOCATION,
 						   VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,VK_SHADER_STAGE_VERTEX_BIT);
 	for (u16 i=0;i<RENDERER_TEXTURE_DESCRIPTOR_CHANNELS;i++)
@@ -1159,10 +1166,13 @@ Renderer::Renderer()
 	m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].setup(
 			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_FORWARD_CAPTURE]
 			DEBUG_PARAMETER("Forward Capture"),FRAMEBUFFER_FEATURE_CUBED_BUFFER);
-			//FRAMEBUFFER_FEATURE_CUBED_BUFFER);
-	m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].setup(
-			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_PROCESSING]
-			DEBUG_PARAMETER("Irradiance Processing"),
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].setup(
+			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_DIFFUSE]
+			DEBUG_PARAMETER("Irradiance Processing Diffuse"),
+			(FramebufferFeatures)(FRAMEBUFFER_FEATURE_BUFFER_READBACK|FRAMEBUFFER_FEATURE_CUBED_BUFFER));
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].setup(
+			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_SPECULAR]
+			DEBUG_PARAMETER("Irradiance Processing Specular"),
 			(FramebufferFeatures)(FRAMEBUFFER_FEATURE_BUFFER_READBACK|FRAMEBUFFER_FEATURE_CUBED_BUFFER));
 	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture later
 
@@ -1190,10 +1200,10 @@ Renderer::Renderer()
 #ifdef DEBUG
 	m_IBLDiffusePipeline = register_pipeline(
 			"IBLDiff","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/ibldiff.frag",
-			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_FLIPPED);
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_DIFFUSE,SPF_FLIPPED);
 	m_IBLSpecularPipeline = register_pipeline(
 			"IBLSpec","./shader/vulkan/bin/ibl.vert","./shader/vulkan/bin/iblspec.frag",
-			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_PROCESSING,SPF_FLIPPED);
+			TARGET_RESOLUTION_CUBEPROJ,RENDER_STAGE_IRRADIANCE_SPECULAR,SPF_FLIPPED);
 #endif
 
 	// upload 2D coordinate system
@@ -1896,23 +1906,32 @@ void Renderer::capture_irradiance_map(vec3 position)
 	GeometryTuple* __ProjectionCube = __ProjectionBatch->add_geometry(
 			Mesh::CUBEMAP_CUBE,CUBEMAP_CUBE_VERTEX_LENGTH,CUBEMAP_CUBE_FLOAT_STRIDE*sizeof(f32));
 	__ProjectionBatch->load();
-	_gpu_upload();
+
+	// roughness data setup
+	SurfaceConditions __SurfaceCondition;
+	__ProjectionCube->ubo.attach_memory(RENDERER_LIGHTING_PREPROCESSING_LOCATION,&__SurfaceCondition);
 
 	// setup pass of captured scene as cubemap (multihandle)
 	VkImageView __SceneCaptureCM = m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].generate_cubemap_handle(0);
 	__ProjectionCube->ubo.dsets[1].link_result(0,__SceneCaptureCM);
 
 	// iterate irradiance processing
+	_gpu_upload();
 	for (u8 i=0;i<6;i++)
 	{
 		m_UBufferMem.otrafo.view = __Camera.view[i];
+		__SurfaceCondition.roughness = .25f;
 		_update_uniforms();
 
 		// calculate diffuse component
-		m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].record(i);
+		m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].record(i);
 		__ProjectionBatch->render();
-		m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].stop();
-		// FIXME this also includes the forward pass batches from the capture draw... not good
+		m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].stop();
+
+		// calculate specular component
+		m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].record(i);
+		__ProjectionBatch->render(m_IBLSpecularPipeline);
+		m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].stop();
 
 		// finish face irradiance convolution
 		g_Frame.update();
@@ -1920,13 +1939,16 @@ void Renderer::capture_irradiance_map(vec3 position)
 	}
 
 	// exfiltrate buffer image
-	m_Framebuffers[RENDER_STAGE_IRRADIANCE_PROCESSING].memory_readback_export("./res/ibl/bake/russia/");
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].memory_readback_export("./res/ibl/bake/russia/");
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].memory_readback_export("./res/ibl/bake/russia/spec/");
+	// TODO autogen parent folder hierarchy
 
 	// cleanup & confirm completion
 	unload(__ProjectionBatch);
 	g_GPU.free(__SceneCaptureCM);
 	COMM_CNF();
 }
+// FIXME after executing this, the parcour test scene cannot be loaded. it requires a program restart
 
 /**
  *	register animated mesh for automatic animation
