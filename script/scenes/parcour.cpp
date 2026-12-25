@@ -80,7 +80,9 @@ void ParcourParcs::init()
 
 	// cubemap
 	//Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
-	//Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("./res/cm/yokohama",TEXTURE_FORMAT_SRGB);
+	//Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("YokoTest","./res/cm/yokohama",
+	//																  TEXTURE_FORMAT_SRGB);
+	//__Cubemap->ubo.attach_texture(0,&__CubemapTexture->cubemap);
 	__Cubemap->ubo.attach_texture(0,&__IrradianceMap->cubemap);
 
 	// lightbulbs

@@ -588,8 +588,8 @@ struct CameraCubeViewTuple
 static const CameraCubeViewTuple __cubecam_view_attribs[6] = {
 	{ vec3( 1, 0, 0),vec3( 0, 0, 1) },	// +X
 	{ vec3(-1, 0, 0),vec3( 0, 0, 1) },	// -X
-	{ vec3( 0, 0,-1),vec3( 0, 1, 0) },	// -Y  this capture is actually +y, but enum position is flipped in load
 	{ vec3( 0, 0, 1),vec3( 0,-1, 0) },	// +Y
+	{ vec3( 0, 0,-1),vec3( 0, 1, 0) },	// -Y
 	{ vec3( 0, 1, 0),vec3( 0, 0, 1) },	// +Z
 	{ vec3( 0,-1, 0),vec3( 0, 0, 1) },	// -Z
 };

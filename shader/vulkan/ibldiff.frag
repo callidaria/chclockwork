@@ -32,6 +32,6 @@ void main()
 		}
 	}
 	result_colour = vec4(result*PI*(1./float(samples)),1.);
-	//result_colour = texture(scap,Position);
-	result_colour = vec4(Position,1);
+	result_colour = texture(scap,Position);
+	//result_colour = vec4(Position,1);
 }
