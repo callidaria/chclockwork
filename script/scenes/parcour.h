@@ -58,7 +58,7 @@ public:
 
 private:
 	// render components
-	lptr<GeometryBatch> m_AnimBatch;
+	GeometryBatch* m_AnimBatch;
 	AnimatedMesh m_DudeMesh = AnimatedMesh("./res/test/me.dae");  // FIXME this should not be constructor
 	GeometryTuple* m_Dude;
 

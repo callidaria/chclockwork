@@ -7,28 +7,29 @@
 void ParcourParcs::init()
 {
 	// pipelines
-	lptr<ShaderPipeline> __BulbPipeline = g_Renderer.register_pipeline(
-		"./shader/vulkan/bin/bulb.vert","./shader/vulkan/bin/bulb.frag",
+	ShaderPipeline* __BulbPipeline = g_Renderer.register_pipeline(
+			"Lightbulb","./shader/vulkan/bin/bulb.vert","./shader/vulkan/bin/bulb.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT);
-	lptr<ShaderPipeline> __AnimationPipeline = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/animation.vert","./shader/vulkan/bin/gpass.frag",
+	ShaderPipeline* __AnimationPipeline = g_Renderer.register_pipeline(
+			"ParcourAnimation","./shader/vulkan/bin/animation.vert","./shader/vulkan/bin/gpass.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_GEOMETRY_PASS,SPF_DEFAULT);
-	lptr<ShaderPipeline> __BulbShadowPipeline = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/bulb_shadow.vert","./shader/vulkan/bin/shadow.frag",
+	ShaderPipeline* __BulbShadowPipeline = g_Renderer.register_pipeline(
+			"LightbulbShadow","./shader/vulkan/bin/bulb_shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
-	lptr<ShaderPipeline> __AnimationShadowPipeline = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/animation_shadow.vert","./shader/vulkan/bin/shadow.frag",
+	ShaderPipeline* __AnimationShadowPipeline = g_Renderer.register_pipeline(
+			"ParcAnimShadow","./shader/vulkan/bin/animation_shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
-	lptr<ShaderPipeline> __CubemapPipeline = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
-			//"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
+	ShaderPipeline* __CubemapPipeline = g_Renderer.register_pipeline(
+			"Cubemap",
+			//"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
+			"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches
-	lptr<GeometryBatch> __EnviroBatch = g_Renderer.register_deferred_geometry_batch(4);
-	lptr<ParticleBatch> __BulbBatch = g_Renderer.register_deferred_particle_batch(__BulbPipeline);
-	m_AnimBatch = g_Renderer.register_deferred_geometry_batch(__AnimationPipeline,1);
-	lptr<GeometryBatch> __CubemapBatch = g_Renderer.register_geometry_batch(__CubemapPipeline,1);
+	GeometryBatch* __EnviroBatch = g_Renderer.register_deferred_geometry_batch("ParcourEnvironment",4);
+	ParticleBatch* __BulbBatch = g_Renderer.register_deferred_particle_batch("ParcourLightbulb",__BulbPipeline);
+	m_AnimBatch = g_Renderer.register_deferred_geometry_batch("DudeAnimation",__AnimationPipeline,1);
+	GeometryBatch* __CubemapBatch = g_Renderer.register_geometry_batch("ParcourCubemap",__CubemapPipeline,1);
 
 	// setup geometry batch
 	GeometryTuple* __Floor = __EnviroBatch->add_geometry(Mesh::CUBE);
@@ -68,29 +69,22 @@ void ParcourParcs::init()
 	m_SphereTransform.transform.transform(vec3(0,-4,.5f),vec3(.5f),vec3(.0f));
 
 	// materials
-	Material* __FabricMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/fabric_colour.png",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/fabric_normal.png"),
-			g_Renderer.register_texture("./res/test/fabric_material.png")
-		);
-	Material* __FloorMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/floor_colour.png",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/floor_normal.png"),
-			g_Renderer.register_texture("./res/test/floor_material.png")
-		);
-	Material* __GoldMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/test/gold_colour.png",TEXTURE_FORMAT_SRGB),
-			g_Renderer.register_texture("./res/test/gold_normal.png"),
-			g_Renderer.register_texture("./res/test/gold_material.png")
-		);
-	Material* __DudeMaterial = g_Renderer.register_material(
-			g_Renderer.register_texture("./res/private/texmex.jpg",TEXTURE_FORMAT_SRGB)
-		);
+	Material* __FabricMaterial = g_Renderer.register_material("Fabric","./res/test/fabric.png");
+	Material* __FloorMaterial = g_Renderer.register_material("Floor","./res/test/floor.png");
+	Material* __GoldMaterial = g_Renderer.register_material("Gold","./res/test/gold.png");
+	Material* __DudeMaterial = g_Renderer.register_material("Dude","./res/private/texmex.jpg");
+
+	// irradiance map
+	Cubemap* __IrradianceMap = g_Renderer.register_cubemap_classical("IrrDiffRussia","./res/ibl/bake/russia",
+																	 TEXTURE_FORMAT_RGBA);
+	g_Renderer.set_irradiance_map(__IrradianceMap);
 
 	// cubemap
-	//Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("./res/ibl/russia.hdr");
-	Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("./res/cm/yokohama",TEXTURE_FORMAT_SRGB);
-	__Cubemap->ubo.attach_texture(0,&__CubemapTexture->cubemap);
+	Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
+	//Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("YokoTest","./res/cm/yokohama",
+	//																  TEXTURE_FORMAT_SRGB);
+	__Cubemap->ubo.attach_texture(0,__CubemapTexture);
+	//__Cubemap->ubo.attach_texture(0,&__IrradianceMap->cubemap);
 
 	// lightbulbs
 	__BulbBatch->load(Mesh::SPHERE,TEST_LIGHTBULB_COUNT,sizeof(BallIndex));
@@ -106,7 +100,8 @@ void ParcourParcs::init()
 	__BulbBatch->update_instances();
 
 	// setup lighting
-	g_Renderer.add_sunlight(vec3(75,-150,100),vec3(1.f),.5f,true);
+	//g_Renderer.add_sunlight(vec3(75,-150,100),vec3(1.f),.5f,true);
+	g_Renderer.add_shadow_source(vec3(150,100,100));
 	for (u8 i=0;i<TEST_LIGHTBULB_COUNT;i++)
 		g_Renderer.add_pointlight(__BulbIndices[i].position,__BulbIndices[i].colour,7.5f,1.f,.8f,.24f);
 

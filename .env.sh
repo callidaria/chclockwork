@@ -64,6 +64,8 @@ cw_setup()
 	mkdir -p core/include
 	curl -o core/include/stb_image.h \
 		 https://raw.githubusercontent.com/callidaria/chclockwork/refs/heads/sources/stb_image.h
+	curl -o core/include/stb_image_write.h \
+		 https://raw.githubusercontent.com/callidaria/chclockwork/refs/heads/sources/stb_image_write.h
 
 	# script finished
 	echo "done."

@@ -62,9 +62,14 @@ layout(set = 0,binding = 42) uniform OrthographicShadow
 } os;
 
 
+// irradiance mapping
+layout(set = 2,binding = 0) uniform samplerCube irr_diffuse;
+//layout(set = 2,binding = 1) uniform samplerCube irr_specular;
+
+
 // constants
 const float PI = 3.141592653;
-const float shadow_intensity = 1.;
+const float shadow_intensity = .7;
 const float shadow_slop_bias_factor = .00001;
 const float eps_forward_depth_priority = .0000001;
 
@@ -125,6 +130,10 @@ void main()
 	for (int i=0;i<lgt.pointlights_active;i++)
 		lgt_component += lumen_point(position,colour,normal,metalness,roughness,lgt.pointlights[i]);
 
+	// diffuse gi from pre-convoluted irradiance mapping
+	vec3 ifres = mix(vec3(.04),colour,metalness);
+	vec3 ibl = texture(irr_diffuse,normal).rgb*colour*(vec3(1.)-ifres)*(1.-metalness);
+
 	// process shadows with dynamic bias for sloped surfaces
 	vec3 shadow_dir = normalize(os.source);
 	vec4 rltp = os.proj*os.view*vec4(position,1.);
@@ -140,7 +149,7 @@ void main()
 	// TODO view & projection can be combined here after calculation on host, as was tested before
 
 	// combination
-	vec3 final = sdw_component*(1.-shadow*shadow_intensity)+lgt_component;
+	vec3 final = (ibl+sdw_component)*(1.-shadow*shadow_intensity)+lgt_component;
 
 	// process sub-geometric occlusion & emission
 	final = final*occlusion;

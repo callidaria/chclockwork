@@ -20,14 +20,15 @@ void RoomVoxels::init(Font* font)
 
 	// setup batch
 	GPUBufferFormat format = GPU_BUFFER_FORMAT_SRGB;
-	lptr<ShaderPipeline> __RoomShader = g_Renderer.register_pipeline(
-			"./shader/vulkan/bin/voxelgrid.vert","./shader/vulkan/bin/voxelgrid.frag",
+	ShaderPipeline* __RoomShader = g_Renderer.register_pipeline(
+			"VoxelRoom","./shader/vulkan/bin/voxelgrid.vert","./shader/vulkan/bin/voxelgrid.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_DEFAULT);
-	lptr<ParticleBatch> __RoomBatch = g_Renderer.register_particle_batch(__RoomShader);
+	ParticleBatch* __RoomBatch = g_Renderer.register_particle_batch("RoomVoxels",__RoomShader);
 
 	// load room
 	Mesh __RoomMesh = Mesh("./res/private/test.obj");
-	Texture* __RoomTexture = g_Renderer.register_texture("./res/private/test.png",TEXTURE_FORMAT_SRGB);
+	Texture* __RoomTexture = g_Renderer.register_texture("BakedRoom","./res/private/test.png",
+														 TEXTURE_FORMAT_SRGB);
 	__RoomBatch->load(__RoomMesh,TEST_INSTANCE_AMOUNT_GENERAL,sizeof(vec3));
 
 	// attach transform & textures

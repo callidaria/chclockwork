@@ -55,6 +55,10 @@ enum GlobalShaderEndpoint : u16
 	GSE_SHADOW_LOCATION,
 };
 
+// target ubo texture set locations
+constexpr u32 TARGET_IRRADIANCE_DIFFUSE_LOCATION = 0;
+constexpr u32 TARGET_IRRADIANCE_SPECULAR_LOCATION = 1;
+
 // uniform buffer set description. this defines data & texture channels in descriptor set vector
 // over 4 guaranteed sets there will be 0: globals, but set 0 will be ignored when generating ubo vectors for
 // batches. which means all sets in this enum are offset by -1.
@@ -78,7 +82,12 @@ enum RenderStage
 	RENDER_STAGE_SHADOW_PROJECTION,
 	RENDER_STAGE_FORWARD_DRAW,
 	RENDER_STAGE_GEOMETRY_PASS,
-	RENDER_STAGE_RESULT_ASSEMBLY,  // result assembly needs to be last stage in enumeration
+	RENDER_STAGE_FORWARD_CAPTURE,
+	RENDER_STAGE_IRRADIANCE_DIFFUSE,
+	RENDER_STAGE_IRRADIANCE_SPECULAR,
+
+	RENDER_STAGE_DYNAMICFB_LIMIT,  // this signals end of framebuffer autoallocation
+	RENDER_STAGE_RESULT_ASSEMBLY = RENDER_STAGE_DYNAMICFB_LIMIT,
 	RENDER_STAGE_COUNT
 };
 
@@ -92,29 +101,47 @@ inline RenderPass RENDER_STAGES[RENDER_STAGE_COUNT] = {
 
 	// shadow projection
 	{
-		.formats = vector<GPUBufferFormat> {  },
+		.formats = vector<GPUBufferFormat>{  },
 		.depth = true
 	},
 
 	// forward draw
 	{
-		.formats = vector<GPUBufferFormat> { GPU_BUFFER_FORMAT_RGB },
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },
 		.depth = true
 	},
 
 	// geometry pass
 	{
-		.formats = vector<GPUBufferFormat> {
-			GPU_BUFFER_FORMAT_RGB,
+		.formats = vector<GPUBufferFormat>{
+			GPU_BUFFER_FORMAT_RGBA,
 			GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,GPU_BUFFER_FORMAT_FLOAT,
-			GPU_BUFFER_FORMAT_RGB
+			GPU_BUFFER_FORMAT_RGBA
 		},
+		.depth = true
+	},
+
+	// forward capture
+	{
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },  // FIXME ??is this float?? confused!
+		.depth = true
+	},
+
+	// irradiance map diffuse processing
+	{
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },  // FIXME !what format is this really?
+		.depth = true
+	},
+
+	// irradiance map specular processing
+	{
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_RGBA },  // FIXME !probably float huh?
 		.depth = true
 	},
 
 	// result assembly
 	{
-		.formats = vector<GPUBufferFormat> { GPU_BUFFER_FORMAT_SRGB },  // FIXME for device rgb fallback
+		.formats = vector<GPUBufferFormat>{ GPU_BUFFER_FORMAT_SRGB },  // FIXME for device rgb fallback
 		.depth = true
 	},
 };
@@ -181,8 +208,9 @@ enum MaterialComponentChannel : u8
 // material, represented by an array of textures. autofilled by standards in renderer, when failed to specify
 struct Material
 {
-	static Texture* standards[MATERIAL_COMPONENT_CHANNEL_COUNT];
+	void load(stringv id,const char* path);
 	Texture* components[MATERIAL_COMPONENT_CHANNEL_COUNT];
+	static Texture* standards[MATERIAL_COMPONENT_CHANNEL_COUNT];
 };
 
 
@@ -386,7 +414,7 @@ struct UniformBufferObject
 {
 	// utility
 	// setup
-	void create(lptr<ShaderPipeline> shader);
+	void create(ShaderPipeline* shader);
 	void bind();
 
 	// update
@@ -423,19 +451,20 @@ struct GeometryTuple
 struct GeometryBatch
 {
 	// utility
-	void assemble(lptr<ShaderPipeline> sp,size_t obj_capacity);
+	void assemble(ShaderPipeline* sp,size_t obj_capacity);
 	GeometryTuple* add_geometry(Mesh& mesh);
 	GeometryTuple* add_geometry(AnimatedMesh& mesh);
 	GeometryTuple* add_geometry(void* verts,size_t vsize,size_t ssize);
 	void load();
 	void update();
 	void render();
+	void render(ShaderPipeline* pipeline);
 	void vanish();
 
 	// data
 	VertexArray vao;
 	VertexBuffer vbo;
-	lptr<ShaderPipeline> shader;
+	ShaderPipeline* shader;
 	GeometryTuple* objects;
 	vector<AnimatedMesh*> anim_meshes;
 	vector<f32> geometry;
@@ -444,6 +473,8 @@ struct GeometryBatch
 	//u32 element_cursor = 0;
 	u32 offset_cursor = 0;
 	size_t count = 0,capacity;
+	string rkey;
+	RenderStage rstage;
 };
 // TODO utilize an element buffer later, careful when restructuring! anim geometry is straightforward though
 // FIXME question: why should the geometry buffer info stay in memory after calling load()?
@@ -461,13 +492,14 @@ struct ParticleBatch
 	void update_uniform();
 	void update_instances();
 	void render();
+	void render(ShaderPipeline* pipeline);
 	void vanish();
 
 	// data
 	VertexArray vao;
 	VertexBuffer vbo;
 	VertexBuffer ibo;
-	lptr<ShaderPipeline> shader;
+	ShaderPipeline* shader;
 	vector<f32> geometry;
 	void* imem;
 	UniformBufferObject ubo;
@@ -475,22 +507,24 @@ struct ParticleBatch
 	size_t ibo_data_size;
 	u32 vertex_count;
 	u32 active_particles = 0;
+	string rkey;
+	RenderStage rstage;
 };
 
 // combines previously registered geometry batch with alternate shadow shader, appropriate for geometry
 struct ShadowGeometryBatch
 {
 	void render();
-	lptr<GeometryBatch> batch;
-	lptr<ShaderPipeline> shader;
+	GeometryBatch* batch;
+	ShaderPipeline* shader;
 };
 
 // combines previously registered particle batch with alternate shadow shader, appropriate for particles
 struct ShadowParticleBatch
 {
 	void render();
-	lptr<ParticleBatch> batch;
-	lptr<ShaderPipeline> shader;
+	ParticleBatch* batch;
+	ShaderPipeline* shader;
 };
 
 
@@ -520,34 +554,41 @@ public:
 	void delete_text(lptr<Text> text);
 
 	// textures
-	Texture* register_texture(vec3 colour,TextureFormat format=TEXTURE_FORMAT_RGBA);
-	Texture* register_texture(const char* path,TextureFormat format=TEXTURE_FORMAT_RGBA,
+	Texture* register_texture(stringv id,vec3 colour,TextureFormat format=TEXTURE_FORMAT_RGBA);
+	Texture* register_texture(stringv id,const char* path,TextureFormat format=TEXTURE_FORMAT_RGBA,
 							  TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
-	Material* register_material(Texture* albedo,Texture* normals=nullptr,Texture* materials=nullptr,
-									 Texture* emission=nullptr);
-	Cubemap* register_cubemap_classical(const char* path,TextureFormat=TEXTURE_FORMAT_RGBA);
-	Texture* register_cubemap_hdr(const char* path);
+	Material* register_material(stringv id,const char* path);
+	Cubemap* register_cubemap_classical(stringv id,const char* path,TextureFormat=TEXTURE_FORMAT_RGBA);
+	Texture* register_cubemap_hdr(stringv id,const char* path);
 
 	// scene
-	lptr<ShaderPipeline> register_pipeline(const char* vs,const char* fs,TargetResolution tr,
+	ShaderPipeline* register_pipeline(stringv id,const char* vs,const char* fs,TargetResolution tr,
 										   RenderStage rs,u32 feat);
-	lptr<GeometryBatch> register_geometry_batch(lptr<ShaderPipeline> pipeline,size_t size);
-	lptr<ParticleBatch> register_particle_batch(lptr<ShaderPipeline> pipeline);
-	lptr<GeometryBatch> register_deferred_geometry_batch(size_t size);
-	lptr<GeometryBatch> register_deferred_geometry_batch(lptr<ShaderPipeline> pipeline,size_t size);
-	lptr<ParticleBatch> register_deferred_particle_batch(lptr<ShaderPipeline> pipeline);
+	GeometryBatch* register_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size);
+	ParticleBatch* register_particle_batch(stringv id,ShaderPipeline* pipeline);
+	GeometryBatch* register_deferred_geometry_batch(stringv id,size_t size);
+	GeometryBatch* register_deferred_geometry_batch(stringv id,ShaderPipeline* pipeline,size_t size);
+	ParticleBatch* register_deferred_particle_batch(stringv id,ShaderPipeline* pipeline);
 
 	// shadow projection
-	void register_shadow_batch(lptr<GeometryBatch> b);
-	void register_shadow_batch(lptr<GeometryBatch> b,lptr<ShaderPipeline> pipeline);
-	void register_shadow_batch(lptr<ParticleBatch> b,lptr<ShaderPipeline> pipeline);
+	void register_shadow_batch(GeometryBatch* b);
+	void register_shadow_batch(GeometryBatch* b,ShaderPipeline* pipeline);
+	void register_shadow_batch(ParticleBatch* b,ShaderPipeline* pipeline);
 
 	// lighting
 	SunLight* add_sunlight(vec3 position,vec3 colour,f32 intensity,bool shadow_source=false);
 	PointLight* add_pointlight(vec3 position,vec3 colour,f32 intensity,f32 constant,f32 linear,f32 quadratic);
+	void add_shadow_source(vec3 position);
+	void set_irradiance_map(Cubemap* im);
+	void capture_irradiance_map(vec3 position);
 
 	// animation
 	void animate(AnimatedMesh* mesh);
+
+	// unload overloading
+	void unload(GeometryBatch* e);
+	void unload(ParticleBatch* e);
+	void unload(ShaderPipeline* e);
 
 private:
 	// pipeline steps
@@ -571,16 +612,16 @@ private:
 
 	// targets
 	vector<Framebuffer> m_ResultBuffers;
-	Framebuffer m_Framebuffers[RENDER_STAGE_COUNT-1];
+	Framebuffer m_Framebuffers[RENDER_STAGE_DYNAMICFB_LIMIT];
 
 	// textures
 	GPUPixelBuffer m_GPUSpriteTextures;
 	GPUPixelBuffer m_GPUFontTextures;
 
 	// mesh textures
-	InPlaceArray<Texture> m_MeshTextures = InPlaceArray<Texture>(RENDERER_MAXIMUM_TEXTURE_COUNT);
-	InPlaceArray<Material> m_Materials = InPlaceArray<Material>(RENDERER_MAXIMUM_MATERIAL_COUNT);
-	InPlaceArray<Cubemap> m_Cubemaps = InPlaceArray<Cubemap>(RENDERER_MAXIMUM_CUBEMAP_COUNT);
+	Registry<string,Texture> m_MeshTextures = Registry<string,Texture>(RENDERER_MAXIMUM_TEXTURE_COUNT);
+	Registry<string,Material> m_Materials = Registry<string,Material>(RENDERER_MAXIMUM_MATERIAL_COUNT);
+	Registry<string,Cubemap> m_Cubemaps = Registry<string,Cubemap>(RENDERER_MAXIMUM_CUBEMAP_COUNT);
 	ThreadedQueue<TextureDataTuple> m_TextureUploadQueue;
 	ThreadedQueue<Texture*> m_TextureStagingFreeQueue[GPU_BUFFER_COUNT];
 	list<TextureAttachment> m_TextureAttachmentRequests;
@@ -588,7 +629,7 @@ private:
 	// sprites
 	InPlaceArray<Sprite> m_Sprites;
 	DescriptorSetMemory m_GlobalUBO;
-	UniformBufferObject m_SpriteUBO,m_TextUBO;
+	UniformBufferObject m_TargetUBO,m_SpriteUBO,m_TextUBO;
 
 	// text
 	InPlaceArray<Font> m_Fonts = InPlaceArray<Font>(RENDERER_MAXIMUM_FONT_COUNT);
@@ -600,18 +641,26 @@ private:
 	vector<AnimatedMesh*> m_AnimatingMeshes;
 
 	// pipelines
-	lptr<ShaderPipeline> m_SpritePipeline;
-	lptr<ShaderPipeline> m_TextPipeline;
-	lptr<ShaderPipeline> m_TargetPipeline;
-	lptr<ShaderPipeline> m_GeometryPassPipeline;
-	lptr<ShaderPipeline> m_ShadowPassPipeline;
-	list<ShaderPipeline> m_ShaderPipelines;
+	map<string,ShaderPipeline> m_ShaderPipelines;
+	ShaderPipeline* m_SpritePipeline;
+	ShaderPipeline* m_TextPipeline;
+	ShaderPipeline* m_TargetPipeline;
+	ShaderPipeline* m_GeometryPassPipeline;
+	ShaderPipeline* m_ShadowPassPipeline;
+#ifdef DEBUG
+	ShaderPipeline* m_IBLDiffusePipeline;
+	ShaderPipeline* m_IBLSpecularPipeline;
+#endif
 
 	// batches
-	list<GeometryBatch> m_GeometryBatches;
-	list<ParticleBatch> m_ParticleBatches;
-	list<GeometryBatch> m_DeferredGeometryBatches;
-	list<ParticleBatch> m_DeferredParticleBatches;
+	Registry<string,GeometryBatch> m_GeometryBatches
+			= Registry<string,GeometryBatch>(FORWARD_GEOMETRY_BATCH_COUNT);
+	Registry<string,ParticleBatch> m_ParticleBatches
+			= Registry<string,ParticleBatch>(FORWARD_PARTICLE_BATCH_COUNT);
+	Registry<string,GeometryBatch> m_DeferredGeometryBatches
+			= Registry<string,GeometryBatch>(DEFERRED_GEOMETRY_BATCH_COUNT);
+	Registry<string,ParticleBatch> m_DeferredParticleBatches
+			= Registry<string,ParticleBatch>(DEFERRED_PARTICLE_BATCH_COUNT);
 
 	// uniform buffer
 	DescriptorSetMemory m_GlobalDescriptorSet;
@@ -623,6 +672,7 @@ private:
 	list<ShadowGeometryBatch> m_ShadowGeometryBatches;
 	list<ShadowParticleBatch> m_ShadowParticleBatches;
 	// TODO this will be setup with lights in the future, just to test for now
+	// TODO those batch reference structures might also be better off in a registry
 
 	// access control
 	friend struct UniformBufferObject;

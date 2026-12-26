@@ -1,6 +1,7 @@
 #ifndef SCRIPT_TEST_HEADER
 #define SCRIPT_TEST_HEADER
 
+
 #include "../core/renderer.h"
 #include "../core/input.h"
 #include "../core/ui.h"
@@ -9,6 +10,7 @@
 #include "scenes/spriteworks.h"
 #include "scenes/voxelgrid.h"
 #include "scenes/parcour.h"
+#include "tools/lightmaps.h"
 
 
 class SceneListing
@@ -22,12 +24,13 @@ private:
 	// ui
 	Font* m_Font;
 	lptr<UIBatch> m_UI;
-	lptr<Button> m_BTNTextures,m_BTNVoxel,m_BTNParcour;
+	lptr<Button> m_BTNTextures,m_BTNVoxel,m_BTNParcour,m_BTNLightbake;
 
 	// scenes
 	SpriteWorks m_SpriteWorks;
 	RoomVoxels m_RoomVoxels;
 	ParcourParcs m_ParcourParcs;
+	s32 n = -4;
 
 	// self reference
 	lptr<UpdateRoutine> m_Self;
