@@ -1173,7 +1173,8 @@ Renderer::Renderer()
 	m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].setup(
 			TARGET_RESOLUTION_CUBEPROJ,&RENDER_STAGES[RENDER_STAGE_IRRADIANCE_SPECULAR]
 			DEBUG_PARAMETER("Irradiance Processing Specular"),
-			(FramebufferFeatures)(FRAMEBUFFER_FEATURE_BUFFER_READBACK|FRAMEBUFFER_FEATURE_CUBED_BUFFER));
+			(FramebufferFeatures)(FRAMEBUFFER_FEATURE_BUFFER_READBACK|
+								  FRAMEBUFFER_FEATURE_CUBED_BUFFER|FRAMEBUFFER_FEATURE_GENERATE_MIPMAP));
 	// FIXME distiguish between live recording cube buffer capture and readback cube buffer capture later
 
 	// setup default pipelines
@@ -1869,7 +1870,7 @@ void Renderer::set_irradiance_map(Cubemap* im)
 /**
  *	TODO
  */
-void Renderer::capture_irradiance_map(vec3 position)
+void Renderer::capture_irradiance_map(vec3 position,u8 sd)
 {
 	COMM_AWT("preprocessing lightmaps");
 	CameraCube __Camera = CameraCube(position);
@@ -1910,17 +1911,18 @@ void Renderer::capture_irradiance_map(vec3 position)
 	// roughness data setup
 	SurfaceConditions __SurfaceCondition;
 	__ProjectionCube->ubo.attach_memory(RENDERER_LIGHTING_PREPROCESSING_LOCATION,&__SurfaceCondition);
+	// TODO this should be in pcm instead of ubm. its a single constant, perfect use case
 
 	// setup pass of captured scene as cubemap (multihandle)
 	VkImageView __SceneCaptureCM = m_Framebuffers[RENDER_STAGE_FORWARD_CAPTURE].generate_cubemap_handle(0);
 	__ProjectionCube->ubo.dsets[1].link_result(0,__SceneCaptureCM);
 
 	// iterate irradiance processing
+	f32 __StepRoughness = 1.f/(sd-1);
 	_gpu_upload();
 	for (u8 i=0;i<6;i++)
 	{
 		m_UBufferMem.otrafo.view = __Camera.view[i];
-		__SurfaceCondition.roughness = .25f;
 		_update_uniforms();
 
 		// calculate diffuse component
@@ -1928,19 +1930,31 @@ void Renderer::capture_irradiance_map(vec3 position)
 		__ProjectionBatch->render();
 		m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].stop();
 
-		// calculate specular component
-		m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].record(i);
-		__ProjectionBatch->render(m_IBLSpecularPipeline);
-		m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].stop();
-
-		// finish face irradiance convolution
+		// finish diffuse irradiance convolution
 		g_Frame.update();
 		g_Frame.clear();
+
+		// iterate roughness
+		for (u8 j=0;j<sd;j++)
+		{
+			__SurfaceCondition.roughness = __StepRoughness*j;
+			_update_uniforms();
+
+			// calculate specular component
+			m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].record(i,j);
+			__ProjectionBatch->render(m_IBLSpecularPipeline);
+			m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].stop();
+
+			// finish specular irradiance convolution for the set roughness
+			g_Frame.update();
+			g_Frame.clear();
+		}
+		// TODO automatically iterate over all mip levels, they have already been allocated
 	}
 
 	// exfiltrate buffer image
-	m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].memory_readback_export("./res/ibl/bake/russia/");
-	m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].memory_readback_export("./res/ibl/bake/russia/spec/");
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].memory_readback_export("./res/ibl/bake/russia/diff/");
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].memory_readback_export("./res/ibl/bake/russia/spec/",0,1);
 	// TODO autogen parent folder hierarchy
 
 	// cleanup & confirm completion

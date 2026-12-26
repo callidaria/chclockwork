@@ -471,7 +471,7 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(
 	width = wdt;
 	height = hgt;
 	mipcount = (feat&(TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT|TEXTURE_FEATURE_CUBEMAP_BIT))
-				? 1 : std::floor(std::log2(std::max(width,height)))+1;
+			? 1 : floor(log2(std::max(width,height)))+1;
 	m_Format = format;
 	// TODO use mip definition in allocation for ogl version as well
 

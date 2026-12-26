@@ -75,8 +75,8 @@ void ParcourParcs::init()
 	Material* __DudeMaterial = g_Renderer.register_material("Dude","./res/private/texmex.jpg");
 
 	// irradiance map
-	Cubemap* __IrradianceMap = g_Renderer.register_cubemap_classical("IrrDiffRussia","./res/ibl/bake/russia",
-																	 TEXTURE_FORMAT_RGBA);
+	Cubemap* __IrradianceMap = g_Renderer.register_cubemap_classical(
+			"IrrDiffRussia","./res/ibl/bake/russia/diff/",TEXTURE_FORMAT_RGBA);
 	g_Renderer.set_irradiance_map(__IrradianceMap);
 
 	// cubemap

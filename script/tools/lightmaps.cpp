@@ -29,7 +29,7 @@ void Lightmap::irradiance_capture()
 	__CubemapBox->ubo.dsets[1].link_result(0,p_Tuple.texture);
 
 	// cube capture
-	g_Renderer.capture_irradiance_map(vec3(0));
+	g_Renderer.capture_irradiance_map(vec3(0),7);
 	// TODO also specify output destination for capture reuse
 
 	// cleanup

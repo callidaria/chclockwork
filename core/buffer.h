@@ -14,6 +14,7 @@ enum FramebufferFeatures : u8
 	FRAMEBUFFER_FEATURE_SKIP_RPGEN = 1,
 	FRAMEBUFFER_FEATURE_CUBED_BUFFER = 1<<1,
 	FRAMEBUFFER_FEATURE_BUFFER_READBACK = 1<<2,
+	FRAMEBUFFER_FEATURE_GENERATE_MIPMAP = 1<<3,
 };
 
 // format tuple, important information for render pass creation
@@ -36,7 +37,7 @@ public:
 	void vanish();
 
 	// usage
-	void record(u32 i=0);
+	void record(u32 i=0,u8 ml=0);
 	static void stop();
 #ifndef VKBUILD
 	void bind_colour_component(u8 channel,u8 i);
@@ -47,7 +48,7 @@ public:
 #ifdef VKBUILD
 	VkImageView generate_cubemap_handle(u32 layer=0);
 #endif
-	void memory_readback_export(const char* path,u8 c=0);
+	void memory_readback_export(const char* path,u8 ch=0,u8 ml=0);
 
 private:
 	void _create_render_pass(RenderPass* rp);
@@ -65,17 +66,20 @@ private:
 	vector<VkClearValue> m_ClearValues;
 	vector<VkFramebuffer> m_Framebuffers;
 	vector<GPUBufferFormat> m_Formats;
+	vector<FrameDimensions> m_MipExtents;
 	VkRenderPassBeginInfo m_RPBeginInfo = {  };
 	FramebufferFeatures m_Features;
+	u32 m_Mipcount;
 	u8 m_ImageCount;
 	u8 m_ComponentCount = 0;
 	u32 m_LayerCount = 1;
-	u32 m_DepthIV;
+	u32 m_LayerStride;
+	u32 m_ViewReferenceCount;
+	u32 m_FramebufferCount;
 	bool m_ResultBuffer = false;
 #else
 	u32 m_Buffer;
 #endif
-	FrameDimensions* pm_FrameDimension;
 
 	DEBUG_NAME_DEF();
 };
