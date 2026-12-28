@@ -170,7 +170,7 @@ void Framebuffer::record(u32 i,u8 ml)
 	glBindFramebuffer(GL_FRAMEBUFFER,m_Buffer);
 	Frame::clear();
 #endif
-	Frame::set_viewport(&m_MipExtents[0]);
+	Frame::set_viewport(&m_MipExtents[ml]);
 }
 
 /**
@@ -300,7 +300,8 @@ void Framebuffer::memory_readback_export(const char* path,u8 ch,u8 ml)
 
 		// write & move on
 		stbi__flip_vertically_on_write = true;
-		stbi_write_jpg((__OutDir/Cubemap::COMPONENT_TEXTURE_NAMING[i]).c_str(),__Width,__Height,
+		stbi_write_jpg((__OutDir.parent_path()/__OutDir.stem().concat(Cubemap::COMPONENT_TEXTURE_NAMING[i]))
+							.concat(__OutDir.extension().string()).c_str(),__Width,__Height,
 					   CAPTURE_CHANNELS,(void*)p_Data,100);
 		vkUnmapMemory(g_GPU.gpu,__StagingMemory);
 		// FIXME will not work for layerCount > 6

@@ -21,8 +21,8 @@ void ParcourParcs::init()
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
 	ShaderPipeline* __CubemapPipeline = g_Renderer.register_pipeline(
 			"Cubemap",
-			//"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
-			"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
+			"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
+			//"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches
@@ -75,15 +75,25 @@ void ParcourParcs::init()
 	Material* __DudeMaterial = g_Renderer.register_material("Dude","./res/private/texmex.jpg");
 
 	// irradiance map
-	Cubemap* __IrradianceMap = g_Renderer.register_cubemap_classical(
-			"IrrDiffRussia","./res/ibl/bake/russia/diff/",TEXTURE_FORMAT_RGBA);
-	g_Renderer.set_irradiance_map(__IrradianceMap);
+	vector<string> __SpecMapTextures = {
+		"./res/ibl/bake/russia/s0.png",
+		"./res/ibl/bake/russia/s1.png",
+		"./res/ibl/bake/russia/s2.png",
+		"./res/ibl/bake/russia/s3.png",
+		"./res/ibl/bake/russia/s4.png",
+		"./res/ibl/bake/russia/s5.png",
+		"./res/ibl/bake/russia/s6.png",
+	};
+	Cubemap* __IrradianceDiffuseMap = g_Renderer.register_cubemap_classical("IrrDiffRussia",
+																			"./res/ibl/bake/russia/d.png");
+	Cubemap* __IrradianceSpecularMap = g_Renderer.register_cubemap_classical("IrrSpecRussia",__SpecMapTextures);
+	g_Renderer.set_irradiance_map(__IrradianceDiffuseMap,__IrradianceSpecularMap);
 
 	// cubemap
-	Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
-	//Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("YokoTest","./res/cm/yokohama",
-	//																  TEXTURE_FORMAT_SRGB);
-	__Cubemap->ubo.attach_texture(0,__CubemapTexture);
+	//Texture* __CubemapTexture = g_Renderer.register_cubemap_hdr("HDRIrradianceMap","./res/ibl/russia.hdr");
+	Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("SpecIrr","./res/ibl/bake/russia/s0.png",
+																	  TEXTURE_FORMAT_RGBA);
+	__Cubemap->ubo.attach_texture(0,&__CubemapTexture->cubemap);
 	//__Cubemap->ubo.attach_texture(0,&__IrradianceMap->cubemap);
 
 	// lightbulbs

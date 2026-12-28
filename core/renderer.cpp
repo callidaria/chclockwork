@@ -1629,8 +1629,18 @@ Material* Renderer::register_material(stringv id,const char* path)
  */
 Cubemap* Renderer::register_cubemap_classical(stringv id,const char* path,TextureFormat format)
 {
+	vector<string> __Paths = { path };
+	return register_cubemap_classical(id,__Paths,format);
+}
+
+/**
+ *	TODO
+ */
+inline Cubemap* Renderer::register_cubemap_classical(stringv id,vector<string>& paths,TextureFormat format)
+{
 	Cubemap* p_Cubemap = m_Cubemaps.entry((string)id);
-	thread __LoadThread(Cubemap::load,p_Cubemap,path,format,&m_TextureUploadQueue DEBUG_PARAMETER(id));
+	p_Cubemap->allocate(paths.size());
+	thread __LoadThread(Cubemap::load,p_Cubemap,paths,format,&m_TextureUploadQueue DEBUG_PARAMETER(id));
 	__LoadThread.detach();
 	return p_Cubemap;
 }
@@ -1862,9 +1872,9 @@ void Renderer::add_shadow_source(vec3 position)
 /**
  *	TODO
  */
-void Renderer::set_irradiance_map(Cubemap* im)
+void Renderer::set_irradiance_map(Cubemap* imd,Cubemap* ims)
 {
-	m_TargetUBO.attach_texture(TARGET_IRRADIANCE_DIFFUSE_LOCATION,&im->cubemap);
+	m_TargetUBO.attach_texture(TARGET_IRRADIANCE_DIFFUSE_LOCATION,&imd->cubemap);
 }
 
 /**
@@ -1953,9 +1963,14 @@ void Renderer::capture_irradiance_map(vec3 position,u8 sd)
 	}
 
 	// exfiltrate buffer image
-	m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].memory_readback_export("./res/ibl/bake/russia/diff/");
-	m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].memory_readback_export("./res/ibl/bake/russia/spec/",0,1);
+	m_Framebuffers[RENDER_STAGE_IRRADIANCE_DIFFUSE].memory_readback_export("./res/ibl/bake/russia/d.png");
+	for (u8 i=0;i<sd;i++)
+	{
+		m_Framebuffers[RENDER_STAGE_IRRADIANCE_SPECULAR].memory_readback_export(
+				("./res/ibl/bake/russia/s"+std::to_string(i)+".png").c_str(),0,i);
+	}
 	// TODO autogen parent folder hierarchy
+	// TODO do not hardcode output directory
 
 	// cleanup & confirm completion
 	unload(__ProjectionBatch);

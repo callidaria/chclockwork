@@ -329,6 +329,7 @@ UniformBuffer::UniformBuffer()
 
 	// default cubemap placeholder
 	COMM_LOG("creating default cubemap placeholder");
+	default_cubemap.allocate();
 	default_cubemap.load_colour(CUBEMAP_DEFAULT_COLOUR);
 	TextureDataTuple{ default_cubemap.data,&default_cubemap.cubemap,
 			TEXTURE_FORMAT_SRGB,TEXTURE_FEATURE_CUBEMAP_BIT,CUBEMAP_COMPONENT_CHANNEL_COUNT }.gpu_upload();

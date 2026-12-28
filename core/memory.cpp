@@ -452,9 +452,9 @@ void TextureData::vanish()
  */
 void TextureDataTuple::gpu_upload()
 {
-	texture->allocate(data[0].width,data[0].height,format DEBUG_PARAMETER(DEBUG_NAME),features);
+	texture->allocate(data[0].width,data[0].height,format DEBUG_PARAMETER(DEBUG_NAME),features,mip_count);
 	texture->transition_texture_transfer();
-	texture->gpu_upload(data,data_count);
+	texture->gpu_upload(data,data_count,mip_count);
 	Texture::TEXTURE_DATA_MEMORY_POOL.free_memory(data);
 }
 
@@ -464,24 +464,33 @@ void TextureDataTuple::gpu_upload()
  *	\param height: texture height
  *	\param format: colourspace format of texture
  *	\param feat: (default TEXTURE_FEATURE_STANDARD) texture features
+ *	TODO amend
  */
 void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(string,gdname),
-					   TextureFeatures feat)
+					   TextureFeatures feat,u8 mipcount)
 {
 	width = wdt;
 	height = hgt;
-	mipcount = (feat&(TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT|TEXTURE_FEATURE_CUBEMAP_BIT))
-			? 1 : floor(log2(std::max(width,height)))+1;
 	m_Format = format;
 	// TODO use mip definition in allocation for ogl version as well
 
+	// mipmap
+	if (feat&TEXTURE_FEATURE_MANUAL_MIPMAP_BIT)
+	{
+		m_Mipcount = mipcount;
+		m_MipcountAuto = 1;
+	}
+	else if (feat&(TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT|TEXTURE_FEATURE_CUBEMAP_BIT))
+		m_MipcountAuto = m_Mipcount = 1;
+	else m_MipcountAuto = m_Mipcount = floor(log2(std::max(width,height)))+1;
+
 	// cubemap layer switching
 	bool __Cubemap = feat&TEXTURE_FEATURE_CUBEMAP_BIT;
-	layercount = 1+5*__Cubemap;
+	m_Layercount = 1+5*__Cubemap;
 
 #ifdef VKBUILD
 	// generate staging buffer
-	size_t __MemoryRange = width*height*_texture_formats[format].size*layercount;
+	size_t __MemoryRange = width*height*_texture_formats[format].size*m_Layercount;
 	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,__MemoryRange,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 	GPU_NAME(m_StagingBuffer,gdname+" Staging Buffer");
@@ -497,8 +506,8 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(
 	__ImageInfo.extent.width = width;
 	__ImageInfo.extent.height = height;
 	__ImageInfo.extent.depth = 1;
-	__ImageInfo.mipLevels = mipcount;
-	__ImageInfo.arrayLayers = layercount;
+	__ImageInfo.mipLevels = m_Mipcount;
+	__ImageInfo.arrayLayers = m_Layercount;
 	__ImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
 	__ImageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 	__ImageInfo.usage
@@ -539,9 +548,9 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(
 	__ImageViewInfo.format = _texture_formats[m_Format].format;
 	__ImageViewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	__ImageViewInfo.subresourceRange.baseMipLevel = 0;
-	__ImageViewInfo.subresourceRange.levelCount = mipcount;
+	__ImageViewInfo.subresourceRange.levelCount = m_Mipcount;
 	__ImageViewInfo.subresourceRange.baseArrayLayer = 0;
-	__ImageViewInfo.subresourceRange.layerCount = layercount;
+	__ImageViewInfo.subresourceRange.layerCount = m_Layercount;
 	__ImageViewInfo.components = {
 		.r = VK_COMPONENT_SWIZZLE_IDENTITY,
 		.g = VK_COMPONENT_SWIZZLE_IDENTITY,
@@ -654,7 +663,7 @@ void Texture::load(Texture* texture,TextureSource source,TextureFormat format,Te
 /**
  *	upload all registered subtexture uploads, this should be run for texture atlasses
  */
-void Texture::gpu_upload()
+inline void Texture::gpu_upload()
 {
 	// upload image data
 	vkCmdCopyBufferToImage(g_GPU.acquire_graphical_command_buffer()->buffer,
@@ -676,11 +685,16 @@ void Texture::gpu_upload()
  *	\note needs to have as much array layers specified during allocation as passed as size in this call
  *	\note OGL: has to be uploaded in main thread
  *	\note OGL: target texture has to be bound before uploading
+ *	TODO amend
  */
-void Texture::gpu_upload(TextureData* data,size_t size)
+void Texture::gpu_upload(TextureData* data,size_t arrsize,size_t mipsize)
 {
 #ifdef VKBUILD
-	for (size_t i=0;i<size;i++) _setup_buffer_copy(m_UploadCursor,data[i],i);
+	for (size_t i=0;i<arrsize;i++)
+	{
+		for (size_t j=0;j<mipsize;j++)
+			_setup_buffer_copy(m_UploadCursor,data[j*arrsize+i],i,j);
+	}
 	gpu_upload();
 #else
 	//glTexImage2D(GL_TEXTURE_2D,0,_texture_format_internal[m_Format],data.width,data.height,0,
@@ -723,7 +737,7 @@ void Texture::vanish()
  */
 void Texture::transition_texture_transfer()
 {
-	VkImageMemoryBarrier __Barrier = _generate_memory_barrier_tex(m_Texture,layercount,mipcount);
+	VkImageMemoryBarrier __Barrier = _generate_memory_barrier_tex(m_Texture,m_Layercount,m_Mipcount);
 	__Barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	__Barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	__Barrier.srcAccessMask = 0;
@@ -882,8 +896,9 @@ void Texture::set_texture_parameter_border_colour(vec4 colour)
  *	\param ofs: offset in staging buffer, will automatically be progressing as memory write cursor
  *	\param data: texture dimensions & data
  *	\param arr_index: (default 0) array upload position index
+ *	TODO amend
  */
-void Texture::_setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index)
+void Texture::_setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index,size_t mip_index)
 {
 	COMM_ERR_COND(!m_UploadsActive,"trying to submit upload to texture buffer, but staging buffer is freed");
 	if (!data.width||!data.height)
@@ -909,7 +924,7 @@ void Texture::_setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index)
 	__BufferCopy.bufferRowLength = 0;
 	__BufferCopy.bufferImageHeight = 0;
 	__BufferCopy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	__BufferCopy.imageSubresource.mipLevel = 0;
+	__BufferCopy.imageSubresource.mipLevel = mip_index;
 	__BufferCopy.imageSubresource.baseArrayLayer = arr_index;
 	__BufferCopy.imageSubresource.layerCount = 1;
 	__BufferCopy.imageOffset = { (s32)data.x,(s32)data.y,0 };
@@ -928,7 +943,7 @@ void Texture::_generate_mipmap()
 {
 #ifdef VKBUILD
 	VkCommandBuffer& __CMDBuffer = g_GPU.acquire_graphical_command_buffer()->buffer;
-	VkImageMemoryBarrier __MMBarrier = _generate_memory_barrier_tex(m_Texture,layercount,1);
+	VkImageMemoryBarrier __MMBarrier = _generate_memory_barrier_tex(m_Texture,m_Layercount,1);
 	__MMBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 
 	// mipmap blit
@@ -940,13 +955,13 @@ void Texture::_generate_mipmap()
 	__MMBlit.dstOffsets[0] = { 0,0,0 };
 	__MMBlit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	__MMBlit.dstSubresource.baseArrayLayer = 0;
-	__MMBlit.dstSubresource.layerCount = layercount;
+	__MMBlit.dstSubresource.layerCount = m_Layercount;
 	// TODO maybe move this to texture preprocessing and skip the blitting at load time
 
 	// generate mipmaps
 	s32 __MMWidth = width;
 	s32 __MMHeight = height;
-	for (u16 i=1;i<mipcount;i++)
+	for (u16 i=1;i<m_MipcountAuto;i++)
 	{
 		// memory barrier blit
 		__MMBarrier.subresourceRange.baseMipLevel = i-1;
@@ -977,7 +992,7 @@ void Texture::_generate_mipmap()
 	}
 
 	// seal final blit
-	__MMBarrier.subresourceRange.baseMipLevel = mipcount-1;
+	__MMBarrier.subresourceRange.baseMipLevel = m_Mipcount-1;
 	__MMBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	__MMBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	__MMBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -1347,29 +1362,38 @@ void GPUPixelBuffer::gpu_upload(u8 channel)
  *	TODO amend
  *	\note this is intended to be called as a subthread, to stream in cubemap data alongside execution
  */
-void Cubemap::load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q
-				   DEBUG_PARAMETER_DEF(stringv,gdname))
+void Cubemap::load(Cubemap* cubemap,vector<string> paths,TextureFormat format,
+				   ThreadedQueue<TextureDataTuple>* q DEBUG_PARAMETER_DEF(stringv,gdname))
 {
-	cubemap->load_YUpLH(path,format);
+	for (u8 i=0;i<paths.size();i++) cubemap->load_YUpLH(paths[i].c_str(),format,i);
 	TextureDataTuple __Tuple = {
 			.data = cubemap->data,
 			.texture = &cubemap->cubemap,
 			.format = format,
 			.features = TEXTURE_FEATURE_CUBEMAP_BIT,
 			.data_count = CUBEMAP_COMPONENT_CHANNEL_COUNT,
+			.mip_count = paths.size(),
 	};
 	DBG_NAME(__Tuple,(string)gdname);
 	q->push(__Tuple);
 }
 
 /**
+ *	TODO
+ */
+void Cubemap::allocate(u8 mipcount)
+{
+	data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT*mipcount);
+}
+
+/**
  *	fill entire cubemap array with a single colour
  *	\param colour: monocolour
  */
-void Cubemap::load_colour(vec3 colour)
+void Cubemap::load_colour(vec3 colour,u8 ml)
 {
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
-		data[i].load(colour);
+		data[ml*CUBEMAP_COMPONENT_CHANNEL_COUNT+i].load(colour);
 }
 
 /**
@@ -1378,11 +1402,16 @@ void Cubemap::load_colour(vec3 colour)
  *	\param fmt: texture colourspace format
  *	\note for single hdr texture cubemapping use texture loading & cubemap_hdr shader implementation
  */
-void Cubemap::load_YUpLH(const char* path,TextureFormat fmt)
+void Cubemap::load_YUpLH(const char* path,TextureFormat fmt,u8 ml)
 {
 	std::filesystem::path __CmDir(path);
 	for (u8 i=0;i<CUBEMAP_COMPONENT_CHANNEL_COUNT;i++)
-		data[i].load((__CmDir/COMPONENT_TEXTURE_NAMING[i]).c_str());
+	{
+		data[ml*CUBEMAP_COMPONENT_CHANNEL_COUNT+i].load(
+				(__CmDir.parent_path()/__CmDir.stem().concat(COMPONENT_TEXTURE_NAMING[i])
+				 .concat(__CmDir.extension().string())).string().c_str());
+		// TODO this is a recurring path composition. this should be it's own function! (irradiance recording)
+	}
 }
 
 /**

@@ -559,6 +559,7 @@ public:
 							  TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
 	Material* register_material(stringv id,const char* path);
 	Cubemap* register_cubemap_classical(stringv id,const char* path,TextureFormat=TEXTURE_FORMAT_RGBA);
+	Cubemap* register_cubemap_classical(stringv id,vector<string>& path,TextureFormat=TEXTURE_FORMAT_RGBA);
 	Texture* register_cubemap_hdr(stringv id,const char* path);
 
 	// scene
@@ -579,7 +580,7 @@ public:
 	SunLight* add_sunlight(vec3 position,vec3 colour,f32 intensity,bool shadow_source=false);
 	PointLight* add_pointlight(vec3 position,vec3 colour,f32 intensity,f32 constant,f32 linear,f32 quadratic);
 	void add_shadow_source(vec3 position);
-	void set_irradiance_map(Cubemap* im);
+	void set_irradiance_map(Cubemap* imd,Cubemap* ims);
 	void capture_irradiance_map(vec3 position,u8 mipcount);
 
 	// animation
