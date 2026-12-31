@@ -490,7 +490,7 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(
 
 #ifdef VKBUILD
 	// generate staging buffer
-	size_t __MemoryRange = width*height*_texture_formats[format].size*m_Layercount;
+	size_t __MemoryRange = width*height*_texture_formats[format].size*m_Layercount*m_Mipcount;
 	g_GPU.generate_buffer(m_StagingBuffer,m_StagingMemory,__MemoryRange,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 						  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 	GPU_NAME(m_StagingBuffer,gdname+" Staging Buffer");
@@ -1370,7 +1370,7 @@ void Cubemap::load(Cubemap* cubemap,vector<string> paths,TextureFormat format,
 			.data = cubemap->data,
 			.texture = &cubemap->cubemap,
 			.format = format,
-			.features = TEXTURE_FEATURE_CUBEMAP_BIT,
+			.features = (TextureFeatures)(TEXTURE_FEATURE_CUBEMAP_BIT|TEXTURE_FEATURE_MANUAL_MIPMAP_BIT),
 			.data_count = CUBEMAP_COMPONENT_CHANNEL_COUNT,
 			.mip_count = paths.size(),
 	};
@@ -1389,6 +1389,7 @@ void Cubemap::allocate(u8 mipcount)
 /**
  *	fill entire cubemap array with a single colour
  *	\param colour: monocolour
+ *	TODO amend
  */
 void Cubemap::load_colour(vec3 colour,u8 ml)
 {
@@ -1401,6 +1402,7 @@ void Cubemap::load_colour(vec3 colour,u8 ml)
  *	\param path: path to cubemap directory. this should contain posx until negz textures
  *	\param fmt: texture colourspace format
  *	\note for single hdr texture cubemapping use texture loading & cubemap_hdr shader implementation
+ *	TODO amend
  */
 void Cubemap::load_YUpLH(const char* path,TextureFormat fmt,u8 ml)
 {
