@@ -1253,6 +1253,9 @@ Renderer::Renderer()
 	m_SpriteUBO.create(m_SpritePipeline);
 	m_TextUBO.create(m_TextPipeline);
 
+	// load specular irradiance lookup table
+	m_BrdfLUT = register_texture("brdfLUT","./res/ibl/brdf_lut.png");
+
 	/*
 	COMM_LOG("starting renderer subprocesses");
 	_sprite_signal.stall();
@@ -1875,6 +1878,8 @@ void Renderer::add_shadow_source(vec3 position)
 void Renderer::set_irradiance_map(Cubemap* imd,Cubemap* ims)
 {
 	m_TargetUBO.attach_texture(TARGET_IRRADIANCE_DIFFUSE_LOCATION,&imd->cubemap);
+	m_TargetUBO.attach_texture(TARGET_IRRADIANCE_SPECULAR_LOCATION,&ims->cubemap);
+	m_TargetUBO.attach_texture(TARGET_IRRADIANCE_BRDFLUT_LOCATION,m_BrdfLUT);
 }
 
 /**

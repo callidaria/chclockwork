@@ -58,6 +58,7 @@ enum GlobalShaderEndpoint : u16
 // target ubo texture set locations
 constexpr u32 TARGET_IRRADIANCE_DIFFUSE_LOCATION = 0;
 constexpr u32 TARGET_IRRADIANCE_SPECULAR_LOCATION = 1;
+constexpr u32 TARGET_IRRADIANCE_BRDFLUT_LOCATION = 2;
 
 // uniform buffer set description. this defines data & texture channels in descriptor set vector
 // over 4 guaranteed sets there will be 0: globals, but set 0 will be ignored when generating ubo vectors for
@@ -674,6 +675,9 @@ private:
 	list<ShadowParticleBatch> m_ShadowParticleBatches;
 	// TODO this will be setup with lights in the future, just to test for now
 	// TODO those batch reference structures might also be better off in a registry
+
+	// irradiance mapping
+	Texture* m_BrdfLUT;
 
 	// access control
 	friend struct UniformBufferObject;

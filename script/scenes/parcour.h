@@ -78,6 +78,7 @@ private:
 	ObjectTransform m_Box15Transform;
 	ObjectTransform m_Box16Transform;
 	ObjectTransform m_SphereTransform;
+	ObjectTransform m_MarbleSphereTransform;
 	ObjectTransform m_DudeTransform;
 
 	// positional correction

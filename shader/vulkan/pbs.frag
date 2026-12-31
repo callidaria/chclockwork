@@ -64,7 +64,8 @@ layout(set = 0,binding = 42) uniform OrthographicShadow
 
 // irradiance mapping
 layout(set = 2,binding = 0) uniform samplerCube irr_diffuse;
-//layout(set = 2,binding = 1) uniform samplerCube irr_specular;
+layout(set = 2,binding = 1) uniform samplerCube irr_specular;
+layout(set = 2,binding = 2) uniform sampler2D brdf_LUT;
 
 
 // constants
@@ -78,11 +79,13 @@ const float eps_forward_depth_priority = .0000001;
 vec3 lumen_sun(vec3 position,vec3 colour,vec3 normal,float metallic,float roughness,light_sun light);
 vec3 lumen_point(vec3 position,vec3 colour,vec3 normal,float metallic,float roughness,light_point light);
 vec3 pbs(vec3 colour,vec3 direction,vec3 influence,vec3 normal,vec3 halfway,float metallic,float roughness);
+vec3 fresnel_approx(vec3 normal,float roughness);
 float schlick_beckmann_approx(float rel,float roughness);
 
 
 // data
 vec3 CameraDir;
+vec3 Fresnel0;
 vec3 Fresnel;
 float ASquared;
 float LightOut;
@@ -117,7 +120,8 @@ void main()
 
 	// precalculate pixel parameters
 	CameraDir = normalize(cam.position-position);
-	Fresnel = mix(vec3(.04),colour,metalness);
+	Fresnel0 = mix(vec3(.04),colour,metalness);
+	Fresnel = fresnel_approx(normal,roughness);
 	ASquared = pow(roughness,4.0);
 	LightOut = max(dot(normal,CameraDir),.0);
 	SchlickOut = schlick_beckmann_approx(LightOut,roughness);
@@ -130,9 +134,12 @@ void main()
 	for (int i=0;i<lgt.pointlights_active;i++)
 		lgt_component += lumen_point(position,colour,normal,metalness,roughness,lgt.pointlights[i]);
 
-	// diffuse gi from pre-convoluted irradiance mapping
-	vec3 ifres = mix(vec3(.04),colour,metalness);
-	vec3 ibl = texture(irr_diffuse,normal).rgb*colour*(vec3(1.)-ifres)*(1.-metalness);
+	// light emission from irradiance map
+	vec3 zfcdir = vec3(CameraDir.x,-CameraDir.z,CameraDir.y);
+	vec3 zfnormal = vec3(normal.x,-normal.z,normal.y);
+	vec3 gi = texture(irr_diffuse,normal).rgb*colour*(vec3(1.)-Fresnel)*(1.-metalness);
+	vec2 spbrdf = texture(brdf_LUT,vec2(max(dot(normal,CameraDir),.0),roughness)).rg;
+	gi += textureLod(irr_specular,reflect(-zfcdir,zfnormal),roughness*4.).rgb*(Fresnel0*spbrdf.x+spbrdf.y);
 
 	// process shadows with dynamic bias for sloped surfaces
 	vec3 shadow_dir = normalize(os.source);
@@ -149,7 +156,7 @@ void main()
 	// TODO view & projection can be combined here after calculation on host, as was tested before
 
 	// combination
-	vec3 final = (ibl+sdw_component)*(1.-shadow*shadow_intensity)+lgt_component;
+	vec3 final = (gi+sdw_component)*(1.-shadow*shadow_intensity)+lgt_component;
 
 	// process sub-geometric occlusion & emission
 	final = final*occlusion;
@@ -197,17 +204,24 @@ vec3 pbs(vec3 colour,vec3 direction,vec3 influence,vec3 normal,vec3 halfway,floa
 {
 	// distribution & fresnel component
 	float throwbridge_reitz = ASquared/(PI*pow(pow(max(dot(normal,halfway),.0),2.)*(ASquared-1.)+1.,2.));
-	vec3 fresnel = Fresnel+(1.-Fresnel)*pow(clamp(1.-max(dot(halfway,CameraDir),.0),.0,1.),5.);
+	//vec3 fresnel = Fresnel+(1.-Fresnel)*pow(clamp(1.-max(dot(halfway,CameraDir),.0),.0,1.),5.);
+	//vec3 fresnel = fresnel_approx(normal,roughness);
 
 	// geometry component
 	float light_in = max(dot(normal,direction),.0);
 	float smith = schlick_beckmann_approx(light_in,roughness)*SchlickOut;
 
 	// specular brdf
-	vec3 cook_torrance = (throwbridge_reitz*fresnel*smith)/(4.*light_in*LightOut+.0001);
-	return ((vec3(1.)-fresnel)*(1.-metallic)*colour/PI+cook_torrance)*influence*light_in;
+	vec3 cook_torrance = (throwbridge_reitz*Fresnel*smith)/(4.*light_in*LightOut+.0001);
+	return ((vec3(1.)-Fresnel)*(1.-metallic)*colour/PI+cook_torrance)*influence*light_in;
 }
 // TODO check the raytracer implementation for possible optimizations i have made in the past
+
+vec3 fresnel_approx(vec3 normal,float roughness)
+{
+	return Fresnel0+(max(vec3(1.0-roughness),Fresnel0)-Fresnel0)
+			*pow(clamp(1.0-max(dot(normal,CameraDir),0.0),0.0,1.0),5.0);
+}
 
 // schlick beckmann approximation for physical based lighting components
 float schlick_beckmann_approx(float rel,float roughness)

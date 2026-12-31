@@ -24,6 +24,10 @@ void Clockwork::update()
 {
 	// rotation & zoom
 	vec2 __Rotation = vec2(g_Input.mouse.buttons[1]*CLOCKWORK_ROTATION_MOUSEACC)*g_Input.mouse.velocity;
+	__Rotation += vec2(
+		(g_Input.keyboard.keys[SDL_SCANCODE_E]-g_Input.keyboard.keys[SDL_SCANCODE_Q])*CLOCKWORK_ROTATION_KEYACC,
+		(g_Input.keyboard.keys[SDL_SCANCODE_R]-g_Input.keyboard.keys[SDL_SCANCODE_F])*CLOCKWORK_ROTATION_KEYACC
+	);
 	m_CameraRotation.target += vec3(__Rotation.x,__Rotation.y,0);
 	m_CameraRotation.target.z += g_Input.mouse.wheel*CLOCKWORK_ZOOM_ACCELLERATION;
 

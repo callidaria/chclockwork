@@ -26,7 +26,7 @@ void ParcourParcs::init()
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
 	// batches
-	GeometryBatch* __EnviroBatch = g_Renderer.register_deferred_geometry_batch("ParcourEnvironment",4);
+	GeometryBatch* __EnviroBatch = g_Renderer.register_deferred_geometry_batch("ParcourEnvironment",5);
 	ParticleBatch* __BulbBatch = g_Renderer.register_deferred_particle_batch("ParcourLightbulb",__BulbPipeline);
 	m_AnimBatch = g_Renderer.register_deferred_geometry_batch("DudeAnimation",__AnimationPipeline,1);
 	GeometryBatch* __CubemapBatch = g_Renderer.register_geometry_batch("ParcourCubemap",__CubemapPipeline,1);
@@ -36,6 +36,7 @@ void ParcourParcs::init()
 	GeometryTuple* __Box15 = __EnviroBatch->add_geometry(Mesh::CUBE);
 	GeometryTuple* __Box16 = __EnviroBatch->add_geometry(Mesh::CUBE);
 	GeometryTuple* __Sphere = __EnviroBatch->add_geometry(Mesh::SPHERE);
+	GeometryTuple* __MarbleSphere = __EnviroBatch->add_geometry(Mesh::SPHERE);
 	__EnviroBatch->load();
 
 	// setup animated character batch
@@ -57,6 +58,7 @@ void ParcourParcs::init()
 	__Box15->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_Box15Transform);
 	__Box16->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_Box16Transform);
 	__Sphere->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_SphereTransform);
+	__MarbleSphere->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_MarbleSphereTransform);
 	m_Dude->ubo.attach_memory(RENDERER_GEOMETRY_INFO_LOCATION,&m_DudeTransform);
 
 	// transform objects
@@ -67,11 +69,13 @@ void ParcourParcs::init()
 	m_Box16Transform.transform.transform(vec3(-4,4,1),vec3(.5f),vec3(.0f));
 	m_Box16Transform.texel = 4.f;
 	m_SphereTransform.transform.transform(vec3(0,-4,.5f),vec3(.5f),vec3(.0f));
+	m_MarbleSphereTransform.transform.transform(vec3(3,-4,.5f),vec3(.5f),vec3(.0f));
 
 	// materials
 	Material* __FabricMaterial = g_Renderer.register_material("Fabric","./res/test/fabric.png");
 	Material* __FloorMaterial = g_Renderer.register_material("Floor","./res/test/floor.png");
 	Material* __GoldMaterial = g_Renderer.register_material("Gold","./res/test/gold.png");
+	Material* __MarbleMaterial = g_Renderer.register_material("Marble","./res/test/marble.png");
 	Material* __DudeMaterial = g_Renderer.register_material("Dude","./res/private/texmex.jpg");
 
 	// irradiance map
@@ -120,6 +124,7 @@ void ParcourParcs::init()
 	__Box15->ubo.attach_material(__FloorMaterial);
 	__Box16->ubo.attach_material(__GoldMaterial);
 	__Sphere->ubo.attach_material(__FabricMaterial);
+	__MarbleSphere->ubo.attach_material(__MarbleMaterial);
 	m_Dude->ubo.attach_material(__DudeMaterial);
 
 	// shadows
