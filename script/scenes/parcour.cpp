@@ -20,8 +20,7 @@ void ParcourParcs::init()
 			"ParcAnimShadow","./shader/vulkan/bin/animation_shadow.vert","./shader/vulkan/bin/shadow.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_SHADOW_PROJECTION,SPF_FLIPPED);
 	ShaderPipeline* __CubemapPipeline = g_Renderer.register_pipeline(
-			"Cubemap",
-			"./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
+			"Cubemap","./shader/vulkan/bin/skybox.vert","./shader/vulkan/bin/skybox.frag",
 			//"./shader/vulkan/bin/cubemap_hdr.vert","./shader/vulkan/bin/cubemap_hdr.frag",
 			TARGET_RESOLUTION_FULLSCREEN,RENDER_STAGE_FORWARD_DRAW,SPF_FLIPPED);
 
@@ -98,7 +97,6 @@ void ParcourParcs::init()
 	Cubemap* __CubemapTexture = g_Renderer.register_cubemap_classical("SpecIrr","./res/ibl/bake/russia/s0.png",
 																	  TEXTURE_FORMAT_RGBA);
 	__Cubemap->ubo.attach_texture(0,&__CubemapTexture->cubemap);
-	//__Cubemap->ubo.attach_texture(0,&__IrradianceMap->cubemap);
 
 	// lightbulbs
 	__BulbBatch->load(Mesh::SPHERE,TEST_LIGHTBULB_COUNT,sizeof(BallIndex));

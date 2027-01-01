@@ -1699,7 +1699,7 @@ GeometryBatch* Renderer::register_geometry_batch(stringv id,ShaderPipeline* pipe
 	string __ID = (string)id;
 	GeometryBatch* p_Batch = m_GeometryBatches.entry(__ID,{
 			.rkey = __ID,
-			.rstage = RENDER_STAGE_FORWARD_DRAW
+			.rstage = RENDER_STAGE_FORWARD_DRAW,
 		});
 	p_Batch->assemble(pipeline,size);
 	return p_Batch;
