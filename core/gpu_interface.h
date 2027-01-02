@@ -77,11 +77,19 @@ struct UniformBufferMemory
 // ----------------------------------------------------------------------------------------------------
 // Uniform Buffer Object Locals
 
+// object transform for all objects. this is THE central shader datastructure
 constexpr u16 RENDERER_GEOMETRY_INFO_LOCATION = 70;
 struct ObjectTransform
 {
 	Transform3D transform;
 	f32 texel = 1.f;
+} __attribute__((aligned(64)));
+
+// some very niche lighting preprocessing data
+constexpr u16 RENDERER_LIGHTING_PREPROCESSING_LOCATION = 99;
+struct SurfaceConditions
+{
+	f32 roughness = .0f;
 } __attribute__((aligned(64)));
 
 

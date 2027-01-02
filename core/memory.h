@@ -121,7 +121,8 @@ enum TextureFeatures : u8
 {
 	TEXTURE_FEATURE_STANDARD,
 	TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT = 1,
-	TEXTURE_FEATURE_CUBEMAP_BIT = 1<<1,
+	TEXTURE_FEATURE_MANUAL_MIPMAP_BIT = 1<<1,
+	TEXTURE_FEATURE_CUBEMAP_BIT = 1<<2,
 };
 
 enum TexDataType : u8
@@ -134,10 +135,19 @@ enum TexDataType : u8
 
 struct TextureSource
 {
+	// construction
+	TextureSource(vec3 c);
+	TextureSource(const char* p,TextureSourceType t);
+	TextureSource(const TextureSource& s);
+	~TextureSource();
+
+	// data
 	union TextureSourceUnion
 	{
+		TextureSourceUnion() {  }
+		~TextureSourceUnion() {  }
 		vec3 colour;
-		const char* path;
+		string path;
 	} source;
 	TextureSourceType type = TEXTURE_SOURCE_TYPE_UNSPECIFIED;
 };
@@ -179,20 +189,24 @@ struct TextureDataTuple
 	TextureFormat format;
 	TextureFeatures features;
 	size_t data_count = 1;
+	size_t mip_count = 1;
+
+	DEBUG_NAME_DEF();
 };
 
 class Texture
 {
 public:
 	// data
-	void allocate(u32 wdt,u32 hgt,TextureFormat format,TextureFeatures feat=TEXTURE_FEATURE_STANDARD);
+	void allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEFAULT_DEF(string,gdname,"noname"),
+				  TextureFeatures feat=TEXTURE_FEATURE_STANDARD,u8 mipcount=1);
 	void register_subtexture(TextureData& data);
 
 	// load
 	static void load(Texture* texture,TextureSource source,TextureFormat format,TextureFeatures feat,
-					 ThreadedQueue<TextureDataTuple>* q);
+					 ThreadedQueue<TextureDataTuple>* q DEBUG_PARAMETER_DEFAULT_DEF(stringv,gdname,"noname"));
 	void gpu_upload();
-	void gpu_upload(TextureData* data,size_t arrsize=1);
+	void gpu_upload(TextureData* data,size_t arrsize=1,size_t mipsize=1);
 
 #ifdef VKBUILD
 	void close_upload_submissions();
@@ -218,19 +232,20 @@ public:
 
 #ifdef VKBUILD
 private:
-	void _setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index=0);
+	void _setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index=0,size_t mip_index=0);
 	void _generate_mipmap();
 #endif
 
 public:
 	// handlers
+#ifdef VKBUILD
 	VkImageView image_view;
 	VkSampler sampler;
+#endif
 	// TODO turn private or make a struct?
 
 	// properties
 	u32 width,height;
-	u16 layercount,mipcount;
 	bool allocated = false;
 
 	// global texture data pool
@@ -238,6 +253,7 @@ public:
 			= MemoryPool<TextureData>(TEXTURE_DATA_POOL_SIZE);
 
 private:
+	u16 m_Layercount,m_Mipcount;
 #ifdef VKBUILD
 	VkImage m_Texture;
 	VkBuffer m_StagingBuffer;
@@ -246,10 +262,13 @@ private:
 	vector<VkBufferImageCopy> m_TextureCopies;
 	size_t m_UploadCursor = 0;
 	void* m_Data;
+	bool m_MipgenAuto = true;
 	bool m_UploadsActive = true;
 #else
 	u32 m_Memory;
 #endif
+
+	DEBUG_NAME_DEF();
 };
 
 
@@ -281,7 +300,7 @@ struct Font
 struct GPUPixelBuffer
 {
 	// utility
-	void allocate(u32 wdt,u32 hgt,TextureFormat format,
+	void allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEFAULT_DEF(string,gdname,"Some Atlas"),
 				  TextureFeatures feat=TEXTURE_FEATURE_STANDARD,u32 padding=0);
 	static void load_texture(GPUPixelBuffer* gpb,Rect* pbc,const char* path);
 	static void load_font(GPUPixelBuffer* gpb,Font* font,const char* path,u16 size);
@@ -307,9 +326,6 @@ struct GPUPixelBuffer
 };
 
 
-#endif
-
-
 // ----------------------------------------------------------------------------------------------------
 // Cubemap
 
@@ -329,12 +345,22 @@ enum CubemapComponentChannel : u8
 struct Cubemap
 {
 	// utility
-	static void load(Cubemap* cubemap,const char* path,TextureFormat format,ThreadedQueue<TextureDataTuple>* q);
-	void load_colour(vec3 colour);
-	void load_YUpLH(const char* path,TextureFormat fmt);
+	static void load(Cubemap* cubemap,vector<string> paths,TextureFormat format,
+					 ThreadedQueue<TextureDataTuple>* q DEBUG_PARAMETER_DEFAULT_DEF(stringv,gdname,"noname"));
+	void allocate(u8 mipcount=1);
+	void load_colour(vec3 colour,u8 ml=0);
+	void load_YUpLH(const char* path,TextureFormat fmt,u8 ml=0);
 	void vanish();
 
 	// data
 	Texture cubemap;
-	TextureData* data = Texture::TEXTURE_DATA_MEMORY_POOL.acquire_memory(CUBEMAP_COMPONENT_CHANNEL_COUNT);
+	TextureData* data;
+
+	// global
+	// cubemap source in-directory naming
+	static inline const char* COMPONENT_TEXTURE_NAMING[CUBEMAP_COMPONENT_CHANNEL_COUNT]
+			= { "posx","negx","negy","posy","posz","negz" };
 };
+
+
+#endif

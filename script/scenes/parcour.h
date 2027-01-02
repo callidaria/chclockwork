@@ -58,7 +58,7 @@ public:
 
 private:
 	// render components
-	lptr<GeometryBatch> m_AnimBatch;
+	GeometryBatch* m_AnimBatch;
 	AnimatedMesh m_DudeMesh = AnimatedMesh("./res/test/me.dae");  // FIXME this should not be constructor
 	GeometryTuple* m_Dude;
 
@@ -78,6 +78,7 @@ private:
 	ObjectTransform m_Box15Transform;
 	ObjectTransform m_Box16Transform;
 	ObjectTransform m_SphereTransform;
+	ObjectTransform m_MarbleSphereTransform;
 	ObjectTransform m_DudeTransform;
 
 	// positional correction
