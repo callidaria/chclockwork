@@ -458,6 +458,10 @@ void TextureDataTuple::gpu_upload()
 	Texture::TEXTURE_DATA_MEMORY_POOL.free_memory(data);
 }
 
+
+// ----------------------------------------------------------------------------------------------------
+// Omniformat Texture Handling
+
 /**
  *	setup texture buffer
  *	\param width: texture width
@@ -469,6 +473,7 @@ void TextureDataTuple::gpu_upload()
 void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(string,gdname),
 					   TextureFeatures feat,u8 mipcount)
 {
+	DEBUG_NAME = gdname;  // FIXME broken
 	width = wdt;
 	height = hgt;
 	m_Format = format;
@@ -709,7 +714,7 @@ void Texture::gpu_upload(TextureData* data,size_t arrsize,size_t mipsize)
  */
 void Texture::close_upload_submissions()
 {
-	COMM_LOG("free staging buffer & closing submissions");
+	COMM_LOG("%s: free staging buffer & closing submissions",DEBUG_NAME.c_str());
 	vkUnmapMemory(g_GPU.gpu,m_StagingMemory);
 	g_GPU.free(m_StagingMemory);
 	g_GPU.free(m_StagingBuffer);
@@ -939,7 +944,7 @@ void Texture::_setup_buffer_copy(size_t& ofs,TextureData& data,size_t arr_index,
 /**
  *	generate mipmap for texture
  */
-void Texture::_generate_mipmap()
+inline void Texture::_generate_mipmap()
 {
 #ifdef VKBUILD
 	VkCommandBuffer& __CMDBuffer = g_GPU.acquire_graphical_command_buffer()->buffer;
@@ -961,29 +966,37 @@ void Texture::_generate_mipmap()
 	// generate mipmaps
 	s32 __MMWidth = width;
 	s32 __MMHeight = height;
-	for (u16 i=1;i<m_MipcountAuto;i++)
+	for (u16 i=1;i<m_Mipcount;i++)
 	{
-		// memory barrier blit
+		// memory barrier blit/noblit transition setup
 		__MMBarrier.subresourceRange.baseMipLevel = i-1;
 		__MMBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-		__MMBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-		__MMBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-		__MMBarrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-		vkCmdPipelineBarrier(__CMDBuffer,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
-							 0,0,nullptr,0,nullptr,1,&__MMBarrier);
 
-		// blitting
-		__MMBlit.srcOffsets[1] = { __MMWidth,__MMHeight,1 };
-		__MMBlit.srcSubresource.mipLevel = i-1;
-		__MMWidth = (__MMWidth>1)?__MMWidth>>1:1;
-		__MMHeight = (__MMHeight>1)?__MMHeight>>1:1;
-		__MMBlit.dstOffsets[1] = { __MMWidth,__MMHeight,1 };
-		__MMBlit.dstSubresource.mipLevel = i;
-		vkCmdBlitImage(__CMDBuffer,m_Texture,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					   m_Texture,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&__MMBlit,VK_FILTER_LINEAR);
+		// mipmap auto blitting
+		if (i<m_MipcountAuto)
+		{
+			__MMBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			__MMBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			__MMBarrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			vkCmdPipelineBarrier(__CMDBuffer,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+								 0,0,nullptr,0,nullptr,1,&__MMBarrier);
 
-		// memory barrier to read after blit
-		__MMBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			// blitting
+			__MMBlit.srcOffsets[1] = { __MMWidth,__MMHeight,1 };
+			__MMBlit.srcSubresource.mipLevel = i-1;
+			__MMWidth = (__MMWidth>1)?__MMWidth>>1:1;
+			__MMHeight = (__MMHeight>1)?__MMHeight>>1:1;
+			__MMBlit.dstOffsets[1] = { __MMWidth,__MMHeight,1 };
+			__MMBlit.dstSubresource.mipLevel = i;
+			vkCmdBlitImage(__CMDBuffer,m_Texture,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						   m_Texture,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&__MMBlit,VK_FILTER_LINEAR);
+
+			// memory barrier to read after blit
+			__MMBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+		}
+		// FIXME MipcountAuto should always be less than Mipcount for now. so this condition is bogus
+
+		// final transition to usable texture in draw
 		__MMBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		__MMBarrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 		__MMBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
@@ -992,7 +1005,7 @@ void Texture::_generate_mipmap()
 	}
 
 	// seal final blit
-	__MMBarrier.subresourceRange.baseMipLevel = m_Mipcount-1;
+	__MMBarrier.subresourceRange.baseMipLevel = m_MipcountAuto-1;
 	__MMBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	__MMBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	__MMBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;

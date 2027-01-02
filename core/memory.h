@@ -198,7 +198,7 @@ class Texture
 {
 public:
 	// data
-	void allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(string,gdname),
+	void allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEFAULT_DEF(string,gdname,"noname"),
 				  TextureFeatures feat=TEXTURE_FEATURE_STANDARD,u8 mipcount=1);
 	void register_subtexture(TextureData& data);
 
@@ -266,6 +266,8 @@ private:
 #else
 	u32 m_Memory;
 #endif
+
+	DEBUG_NAME_DEF();
 };
 
 

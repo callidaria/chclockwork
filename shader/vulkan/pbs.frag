@@ -140,6 +140,7 @@ void main()
 	vec3 gi = texture(irr_diffuse,normal).rgb*colour*(vec3(1.)-Fresnel)*(1.-metalness);
 	vec2 spbrdf = texture(brdf_LUT,vec2(max(dot(normal,CameraDir),.0),roughness)).rg;
 	gi += textureLod(irr_specular,reflect(-zfcdir,zfnormal),roughness*4.).rgb*(Fresnel0*spbrdf.x+spbrdf.y);
+	// FIXME some spcular heavy edges have a thin black outline. this is NOT a null division.
 
 	// process shadows with dynamic bias for sloped surfaces
 	vec3 shadow_dir = normalize(os.source);
