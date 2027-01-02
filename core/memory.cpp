@@ -480,14 +480,10 @@ void Texture::allocate(u32 wdt,u32 hgt,TextureFormat format DEBUG_PARAMETER_DEF(
 	// TODO use mip definition in allocation for ogl version as well
 
 	// mipmap
-	if (feat&TEXTURE_FEATURE_MANUAL_MIPMAP_BIT)
-	{
-		m_Mipcount = mipcount;
-		m_MipcountAuto = 1;
-	}
-	else if (feat&(TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT|TEXTURE_FEATURE_CUBEMAP_BIT))
-		m_MipcountAuto = m_Mipcount = 1;
-	else m_MipcountAuto = m_Mipcount = floor(log2(std::max(width,height)))+1;
+	m_MipgenAuto = !(feat&TEXTURE_FEATURE_MANUAL_MIPMAP_BIT);
+	if (!m_MipgenAuto) m_Mipcount = mipcount;
+	else if (feat&(TEXTURE_FEATURE_SUPPRESS_MIPMAP_BIT|TEXTURE_FEATURE_CUBEMAP_BIT)) m_Mipcount = 1;
+	else m_Mipcount = floor(log2(std::max(width,height)))+1;
 
 	// cubemap layer switching
 	bool __Cubemap = feat&TEXTURE_FEATURE_CUBEMAP_BIT;
@@ -973,7 +969,7 @@ inline void Texture::_generate_mipmap()
 		__MMBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 
 		// mipmap auto blitting
-		if (i<m_MipcountAuto)
+		if (m_MipgenAuto)
 		{
 			__MMBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 			__MMBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -994,7 +990,6 @@ inline void Texture::_generate_mipmap()
 			// memory barrier to read after blit
 			__MMBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 		}
-		// FIXME MipcountAuto should always be less than Mipcount for now. so this condition is bogus
 
 		// final transition to usable texture in draw
 		__MMBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -1005,7 +1000,7 @@ inline void Texture::_generate_mipmap()
 	}
 
 	// seal final blit
-	__MMBarrier.subresourceRange.baseMipLevel = m_MipcountAuto-1;
+	__MMBarrier.subresourceRange.baseMipLevel = m_Mipcount-1;
 	__MMBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	__MMBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	__MMBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;

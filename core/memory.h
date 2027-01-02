@@ -253,7 +253,7 @@ public:
 			= MemoryPool<TextureData>(TEXTURE_DATA_POOL_SIZE);
 
 private:
-	u16 m_Layercount,m_Mipcount,m_MipcountAuto;
+	u16 m_Layercount,m_Mipcount;
 #ifdef VKBUILD
 	VkImage m_Texture;
 	VkBuffer m_StagingBuffer;
@@ -262,6 +262,7 @@ private:
 	vector<VkBufferImageCopy> m_TextureCopies;
 	size_t m_UploadCursor = 0;
 	void* m_Data;
+	bool m_MipgenAuto = true;
 	bool m_UploadsActive = true;
 #else
 	u32 m_Memory;
